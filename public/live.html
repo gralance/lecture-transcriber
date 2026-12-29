@@ -150,8 +150,10 @@ const MIC_ERR = {
 async function openBuiltin() {
   const m = await findBuiltinMic();
   if (!m) throw Object.assign(new Error("no built-in mic"), { name: "NoBuiltin" });
+  // 瀏覽器降噪預設關閉（會吃掉子音、讓 Whisper 較不準）；設定裡可開
+  const { noiseSuppression = false } = await api("/api/config").catch(() => ({}));
   const s = await navigator.mediaDevices.getUserMedia({ audio: {
-    deviceId: { exact: m.deviceId }, echoCancellation: false, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+    deviceId: { exact: m.deviceId }, echoCancellation: false, noiseSuppression, autoGainControl: true, channelCount: 1 } });
   micLabel = m.label;
   return s;
 }

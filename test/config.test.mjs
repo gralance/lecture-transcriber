@@ -38,6 +38,8 @@ test("設定 round-trip：切換本地模型（7B / 1.8B）、雲端模型，pub
   pub = cfg.publicConfig(cfg.saveConfig({ localModel: "not-a-model.gguf", provider: "openai", openaiModel: "gpt-5-mini" }));
   assert.equal(pub.localModel, "Hunyuan-MT-7B.Q4_K_M.gguf", "不在清單裡的本地模型不接受");
   assert.equal(pub.model, "gpt-5-mini");
+  assert.equal(pub.noiseSuppression, false, "瀏覽器降噪預設關閉");
+  assert.equal(cfg.publicConfig(cfg.saveConfig({ noiseSuppression: true })).noiseSuppression, true);
   delete process.env.LT_CONFIG_DIR; delete process.env.LT_MODELS_DIR;
   fs.rmSync(dir, { recursive: true }); fs.rmSync(models, { recursive: true });
 });
