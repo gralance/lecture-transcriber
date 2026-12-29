@@ -18,6 +18,12 @@ import { getConfig, saveConfig, publicConfig } from "./lib/config.js";
 import { createTranslator } from "./lib/translate.js";
 import { createLlama } from "./lib/llama.js";
 
+// 原子写入；课堂资料夹若已被删除（例如删除课堂时背景翻译还在写），安静略过而不是让整个服务器崩溃
+async function atomicWrite(f, data) {
+  try { await fsp.writeFile(f + ".tmp", data); await fsp.rename(f + ".tmp", f); }
+  catch (e) { if (e.code === "ENOENT") return; throw e; }
+}
+
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const PORT = +process.env.PORT || 5317;
 const WPORT = PORT + 1;
@@ -118,7 +124,7 @@ async function applyZh(dir, i, en, zh, ms) {
     const l = t.lines?.[i];
     if (!l || l.en !== en) return;
     l.zh = zh; delete l.needsTranslate;
-    await fsp.writeFile(f + ".tmp", JSON.stringify(t, null, 1)); await fsp.rename(f + ".tmp", f);
+    await atomicWrite(f, JSON.stringify(t, null, 1));
   });
   exportsSoon(dir);
 }
@@ -245,7 +251,7 @@ class LiveSession {
   }
   setStar(i, v) { if (frozenDirs.has(this.dir)) return; if (this.lines[i]) { this.lines[i].star = !!v; this.saveSoon(); } }
   saveSoon() { clearTimeout(this.st); this.st = setTimeout(() => this.save().then(() => this.done && writeExports(this.dir)), 1000); }
-  save() { const f = path.join(this.dir, "transcript.json"), data = JSON.stringify({ lines: this.lines }, null, 1); return withFile(this.dir, async () => { await fsp.writeFile(f + ".tmp", data); await fsp.rename(f + ".tmp", f); }); }
+  save() { const f = path.join(this.dir, "transcript.json"), data = JSON.stringify({ lines: this.lines }, null, 1); return withFile(this.dir, () => atomicWrite(f, data)); }
   async close() {
     if (this.closed) return; this.closed = true;
     try { await this.step(true); } catch {}
@@ -453,7 +459,7 @@ const server = http.createServer(async (req, res) => {
           await withFile(d, async () => {
             const old = JSON.parse(await fsp.readFile(f, "utf8").catch(() => "{}"));
             const lines = b.lines.map((l) => { const o = old.lines?.[l.i]; return o && o.en === l.en && o.zh && !l.zh ? { ...l, zh: o.zh, needsTranslate: undefined } : l; });
-            await fsp.writeFile(f + ".tmp", JSON.stringify({ ...old, lines }, null, 1)); await fsp.rename(f + ".tmp", f);
+            await atomicWrite(f, JSON.stringify({ ...old, lines }, null, 1));
           });
           await writeExports(d);
         }
