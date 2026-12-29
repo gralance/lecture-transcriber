@@ -37,6 +37,8 @@ npm start
 ## 運作方式
 - `server.js` 啟動 `whisper-server`（模型常駐 GPU），瀏覽器把 16 kHz PCM 每 100 ms 經 WebSocket 送來。
 - 每 ~0.1 秒把「尚未確認」的音訊（≤ 約 10 秒）重轉一次；連續兩次結果相同的字首才確認（LocalAgreement-2），其餘顯示為灰色暫定字。
+- 程式碼位置：`server.js` 只負責組裝；`lib/whisper-server.js`（whisper 程序與推理）、`lib/live-session.js`（LocalAgreement 邊聽邊轉）、`lib/live-socket.js`（WebSocket /live）、`lib/routes.js`（HTTP API）、`lib/session-store.js`（課堂檔案）、`lib/translation-jobs.js`＋`lib/translate.js`（翻譯）、`lib/refine-queue.js`＋`lib/refine.js`（精修）、`lib/llama.js`（本地翻譯模型）。
+- log 標籤：`[whisper]` `[llama]` `[live]` `[zh]` `[refine]` `[api]`，後面接「課程/課堂」（翻譯再接 `#句號`），出問題時用 grep 就能縮小範圍。
 - 加速關鍵：`audio_ctx` 依音長縮短 encoder（不補滿 30 秒）、`-nlp` 關掉語言機率、不帶 prompt（會誘發重複幻覺）。每輪推理約 130–160 ms（M3 Max）。
 
 ## 延遲測試
