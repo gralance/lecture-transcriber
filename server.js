@@ -159,6 +159,7 @@ class LiveSession {
   constructor(ws, dir) {
     this.ws = ws; this.dir = dir;
     this.pcm = fs.createWriteStream(path.join(dir, "audio.pcm"), { flags: "a" });
+    this.pcm.on("error", (e) => console.error(`[live] ${path.relative(ROOT, dir)} 音檔寫入失敗：`, e.message));
     this.samples = 0;
     this.buf = new Int16Array(RATE * 40); this.bufLen = 0; this.bufStart = 0; // 視窗（絕對樣本起點 bufStart）
     this.prev = [];       // 上一輪未確認的詞（絕對時間）
@@ -184,6 +185,7 @@ class LiveSession {
     this.loop();
   }
   push(int16) {
+    if (this.closed) return; // 結束中 / 已結束：音檔串流已關閉，再寫會丟出 write after end
     this.pcm.write(Buffer.from(int16.buffer, int16.byteOffset, int16.byteLength));
     this.samples += int16.length;
     if (this.bufLen + int16.length > this.buf.length) { const nb = new Int16Array((this.bufLen + int16.length) * 2); nb.set(this.buf.subarray(0, this.bufLen)); this.buf = nb; }
@@ -492,7 +494,8 @@ const server = http.createServer(async (req, res) => {
       if (req.method === "DELETE") {
         const trash = path.join(ROOT, ".trash"); await fsp.mkdir(trash, { recursive: true });
         if (d.startsWith(trash + path.sep)) { await fsp.rm(d, { recursive: true, force: true }); return json(res, 200, { ok: true }); } // 垃圾桶裡再刪 = 永久刪除
-        live.get(m[1])?.close().catch(() => {}); live.delete(m[1]);
+        const s = live.get(m[1]);
+        if (s) await closeLive(m[1], s).catch((e) => console.error(`[live] ${m[1]} 刪除前結束失敗：`, e.message));
         { const mt = await readMeta(d); mt.deletedAt = new Date().toISOString(); await writeMeta(d, mt); }
         await fsp.rename(d, path.join(trash, path.basename(d) + "-" + Date.now()));
         return json(res, 200, { ok: true });
@@ -513,26 +516,48 @@ const server = http.createServer(async (req, res) => {
 
 const wss = new WebSocketServer({ server, path: "/live" });
 const live = new Map(); // id -> LiveSession（斷線重連時沿用）
+const opening = new Map(); // id -> Promise<LiveSession>（同一堂課同時兩個連線時，只建立一個 session）
+async function openLiveSession(id, d, ws) {
+  const s = live.get(id);
+  if (s?.closed) return null; // 正在收尾：不要再開一個新的 session 搶同一個資料夾
+  if (s) { clearTimeout(s.orphan); s.ws = ws; s.send({ type: "resume", lines: s.lines, sec: s.samples / RATE }); return s; }
+  const mt = await readMeta(d).catch(() => null);
+  if (!mt || mt.status !== "recording") return null;
+  const created = new LiveSession(ws, d); live.set(id, created);
+  if (created.samples) created.send({ type: "resume", lines: created.lines, sec: created.samples / RATE });
+  return created;
+}
+async function closeLive(id, s) {
+  try { await s.close(); } finally { if (live.get(id) === s) live.delete(id); }
+}
 wss.on("connection", async (ws, req) => {
   const id = new URL(req.url, "http://x").searchParams.get("id");
   let d; try { d = dirOf(id); } catch { return ws.close(); }
-  let s = live.get(id);
-  if (s && !s.closed) { clearTimeout(s.orphan); s.ws = ws; s.send({ type: "resume", lines: s.lines, sec: s.samples / RATE }); }
-  else {
-    const mt = await readMeta(d).catch(() => null);
-    if (!mt || mt.status !== "recording") { ws.send(JSON.stringify({ type: "error", message: "這堂課已經結束" })); return ws.close(); }
-    s = new LiveSession(ws, d); live.set(id, s);
-    if (s.samples) s.send({ type: "resume", lines: s.lines, sec: s.samples / RATE });
-  }
-  // 斷線 90 秒沒重連：自動結束、存檔
-  ws.on("close", () => { if (s.ws === ws && !s.closed) s.orphan = setTimeout(() => { s.close().catch(() => {}); live.delete(id); }, 90000); });
-  ws.on("message", async (data, isBinary) => {
+  // 先掛上監聽，等 session 建好前收到的音訊先暫存，不要丟掉
+  const early = [];
+  let s = null;
+  const onMessage = async (data, isBinary) => {
+    if (!s) return void early.push([data, isBinary]);
     if (isBinary) return s.push(new Int16Array(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)));
     let m; try { m = JSON.parse(String(data)); } catch { return; }
     if (m.type === "star") s.setStar(m.i, m.value);
-    else if (m.type === "stop") { await s.close(); live.delete(id); s.send({ type: "stopped" }); }
+    else if (m.type === "stop") {
+      try { await closeLive(id, s); s.send({ type: "stopped" }); }
+      catch (e) { console.error(`[live] ${id} 結束失敗：`, e.message); s.send({ type: "error", message: "結束時發生錯誤：" + e.message }); }
+    }
     else if (m.type === "ping") s.send({ type: "pong" });
-  });
+  };
+  ws.on("message", (data, isBinary) => { onMessage(data, isBinary).catch((e) => console.error(`[live] ${id}`, e)); });
+  // 斷線 90 秒沒重連：自動結束、存檔
+  const armOrphan = () => { if (s && s.ws === ws && !s.closed) s.orphan = setTimeout(() => closeLive(id, s).catch((e) => console.error(`[live] ${id} 自動結束失敗：`, e.message)), 90000); };
+  ws.on("close", armOrphan);
+  const p = opening.get(id) || openLiveSession(id, d, ws).finally(() => opening.delete(id));
+  opening.set(id, p);
+  try { s = await p; } catch (e) { console.error(`[live] ${id} 開啟失敗：`, e.message); }
+  if (!s) { try { ws.send(JSON.stringify({ type: "error", message: "這堂課已經結束" })); } catch {} return ws.close(); }
+  if (s.ws !== ws) { clearTimeout(s.orphan); s.ws = ws; s.send({ type: "resume", lines: s.lines, sec: s.samples / RATE }); }
+  for (const [data, isBinary] of early.splice(0)) ws.emit("message", data, isBinary);
+  if (ws.readyState !== ws.OPEN) armOrphan(); // 等待期間就斷線了：照樣倒數自動結束
 });
 
 server.listen(PORT, "127.0.0.1", () => { console.log(`課堂逐字稿：http://localhost:${PORT}   （檔案：${ROOT}）`); resumeRefines(); syncLocal(); });
