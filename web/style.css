@@ -173,3 +173,4 @@ button.vt-th:hover { color: var(--text); }
   .vt-td.c-course, .vt-td.c-dur, .vt-td.c-date, .vt-td.c-st { display: none; }
   .vt-td.acts button { padding: 4px 6px; }
 }
+.brand-icon { flex: none; border-radius: 6px; }

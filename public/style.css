@@ -165,3 +165,4 @@ button.vt-th:hover { color: var(--text); }
 .vt-row .rowact { visibility: hidden; }
 .vt-row:hover .rowact, .vt-row.on .rowact { visibility: visible; }
 @media (hover: none) { .vt-row .rowact { visibility: visible; } }
+.brand-icon { flex: none; border-radius: 6px; }
