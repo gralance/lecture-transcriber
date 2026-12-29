@@ -30,11 +30,12 @@
 <div class="overlay" id="ov"><div>
   <h2 id="ovTitle">准备开始</h2>
   <p id="ovText">点一下按钮开始录音与即时转写</p>
+  <p class="hint">麦克风：MacBook 内建麦克风</p>
   <button class="primary" id="ovGo" style="font-size:16px;padding:10px 26px">● 开始录音</button>
 </div></div>
 
 <script type="module">
-import { $, esc, api, hms } from "/common.js";
+import { $, esc, api, hms, findBuiltinMic } from "/common.js";
 const P = new URLSearchParams(location.search), id = P.get("id");
 let meta, ws, ctx, stream, node, zhOn = true, wakeLock = null; // zhOn：服务器有设定翻译 key
 let lines = [], queue = [], recording = false, stopping = false, sentSec = 0, baseSec = 0, startedAt = 0;
@@ -56,6 +57,12 @@ function addLine(l) {
   const el = lineEl(l);
   old ? old.replaceWith(el) : $("#list").insertBefore(el, $("#partial"));
   scroll();
+}
+// 串流中的部分译文（最终版到达前先显示）
+function setZhPartial(i, text) {
+  if (lines[i]?.zh) return;
+  const el = document.querySelector(`.ln[data-i="${i}"] .zh`);
+  if (el) { el.textContent = text; el.classList.remove("wait"); scroll(); }
 }
 // 服务器翻好的中文（与转写并行，约 1 秒）
 function setZh(i, text, ms) {
@@ -90,11 +97,15 @@ document.addEventListener("keydown", (e) => { if (e.key === "s" && !e.metaKey &&
 
 // ---------- 翻译引擎下拉选单（切换后下一句立即生效） ----------
 function fillProv(c) {
-  const opts = [["openai", "GPT-6 Luna（OpenAI）", c.hasOpenaiKey], ["local", "Hunyuan-MT-7B（本地免费）", true], ["claude", "Claude Haiku 5.5", c.hasAnthropicKey]];
-  $("#selProv").innerHTML = opts.filter(([v, , ok]) => ok || v === c.provider).map(([v, t]) => `<option value="${v}" ${v === c.provider ? "selected" : ""}>${t}</option>`).join("");
+  // 本地模型各占一个选项，值为 "local:<gguf 档名>"
+  const locals = (c.localModels || [{ file: c.localModel, label: "Hunyuan-MT-7B（本地）" }]).map((m) => ["local:" + m.file, m.label, true]);
+  const opts = [["openai", "GPT-6 Luna（OpenAI）", c.hasOpenaiKey], ...locals, ["claude", "Claude Haiku 5.5", c.hasAnthropicKey]];
+  const cur = c.provider === "local" ? "local:" + c.localModel : c.provider;
+  $("#selProv").innerHTML = opts.filter(([v, , ok]) => ok || v === cur).map(([v, t]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${t}</option>`).join("");
 }
 $("#selProv").onchange = async () => {
-  const c = await api("/api/config", { method: "POST", body: { provider: $("#selProv").value } }).catch((e) => (status("⚠ " + e.message, true), null));
+  const [provider, localModel] = $("#selProv").value.split(":");
+  const c = await api("/api/config", { method: "POST", body: localModel ? { provider, localModel } : { provider } }).catch((e) => (status("⚠ " + e.message, true), null));
   if (c) { zhOn = c.hasKey; status(c.provider === "local" ? "本地模型启动中（首次约数秒）…" : ""); if (c.provider === "local") setTimeout(() => status(""), 6000); }
 };
 
@@ -108,6 +119,7 @@ function connect() {
     const m = JSON.parse(ev.data);
     if (m.type === "partial") { $("#pen").textContent = m.text; scroll(); }
     else if (m.type === "final") { $("#pen").textContent = ""; addLine(m.line); }
+    else if (m.type === "zh-partial") setZhPartial(m.i, m.text);
     else if (m.type === "zh") setZh(m.i, m.text, m.ms);
     else if (m.type === "resume") { m.lines.forEach((l) => (!lines[l.i] || lines[l.i].en !== l.en) && addLine(l)); if (m.sec && !sentSec) baseSec = m.sec; }
     else if (m.type === "stopped") onStopped();
@@ -116,31 +128,89 @@ function connect() {
   ws.onclose = () => { if (!stopped) { status("连线中断，重新连线中…（音频已暂存）", true); setTimeout(connect, 1000); } };
 }
 
-// ---------- 录音 ----------
+// ---------- 录音（只用 MacBook 内建麦克风） ----------
+let src = null, micLabel = "", silent = { n: 0, peak: 0, done: false }, reacquiring = false;
+const MIC_ERR = {
+  NoBuiltin: "找不到 MacBook 内建麦克风（本程序只使用内建麦克风）",
+  NotAllowedError: "麦克风权限被拒绝：请点 Chrome 网址列左侧的图示 → 允许麦克风；并到 macOS「系统设置 → 隐私与安全性 → 麦克风」打开 Google Chrome，然后重新整理本页",
+  SecurityError: "麦克风权限被拒绝：请点 Chrome 网址列左侧的图示 → 允许麦克风",
+  NotReadableError: "麦克风被其他程序占用（例如 Zoom/FaceTime），请关闭后再试",
+  AbortError: "麦克风被其他程序占用（例如 Zoom/FaceTime），请关闭后再试",
+  NotFoundError: "找不到 MacBook 内建麦克风",
+  OverconstrainedError: "找不到 MacBook 内建麦克风",
+  Worklet: "音频处理模组载入失败，请重新整理页面再试",
+};
+// 取得内建麦克风（蓝牙/系统预设一律不用）；蓝牙切换时 macOS 可能要好几秒，不设逾时
+async function openBuiltin() {
+  const m = await findBuiltinMic();
+  if (!m) throw Object.assign(new Error("no built-in mic"), { name: "NoBuiltin" });
+  const s = await navigator.mediaDevices.getUserMedia({ audio: {
+    deviceId: { exact: m.deviceId }, echoCancellation: false, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+  micLabel = m.label;
+  return s;
+}
+function attach(s) {
+  src?.disconnect(); stream = s;
+  src = ctx.createMediaStreamSource(s); src.connect(node);
+  silent = { n: 0, peak: 0, done: false };
+  s.getAudioTracks()[0].addEventListener("ended", () => { if (recording && !stopping) reacquire("麦克风中断"); });
+}
+// 录音中麦克风中断：重新开启内建麦克风，沿用同一个 session / WebSocket
+async function reacquire(why) {
+  if (reacquiring) return; reacquiring = true;
+  stream?.getTracks().forEach((t) => t.stop());
+  for (let k = 0; recording && !stopping; k++) {
+    status(`⚠ ${why}，正在重新开启内建麦克风…`, true);
+    try { attach(await openBuiltin()); status("✓ 已重新开启内建麦克风，录音继续"); setTimeout(() => status(""), 4000); break; }
+    catch (e) { status(`⚠ ${MIC_ERR[e.name] || e.message}（${e.name}），2 秒后重试…`, true); await new Promise((r) => setTimeout(r, 2000)); }
+  }
+  reacquiring = false;
+}
+// 前 3 秒全是数位静音（RMS≈0）→ 提示
+function checkSilence(buf) {
+  if (silent.done) return;
+  const a = new Int16Array(buf); for (let i = 0; i < a.length; i++) { const v = Math.abs(a[i]); if (v > silent.peak) silent.peak = v; }
+  if (++silent.n < 30) return;
+  silent.done = true;
+  if (silent.peak <= 2) {
+    $("#status").innerHTML = `⚠ 这个麦克风没有声音（${esc(micLabel)}） <button id="bReMic">重新开启内建麦克风</button>`;
+    $("#status").classList.add("warn");
+    $("#bReMic").onclick = () => reacquire("重新开启");
+  }
+}
+function ovMsg(t) { $("#ovText").textContent = t; }
 async function start() {
-  $("#ovGo").disabled = true;
+  $("#ovGo").disabled = true; $("#ovGo").textContent = "● 开始录音";
+  ovMsg("正在开启麦克风…（蓝牙装置切换时可能要几秒）");
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: {
-      deviceId: localStorage.mic ? { exact: localStorage.mic } : undefined,
-      echoCancellation: false, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
-    ctx = new AudioContext({ sampleRate: 16000 });
-    if (ctx.state === "suspended") await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 300))]);
-    if (ctx.state !== "running") throw Object.assign(new Error("need-gesture"), { gesture: true });
-    await ctx.audioWorklet.addModule("/capture-worklet.js");
-    node = new AudioWorkletNode(ctx, "capture");
-    node.port.onmessage = (e) => {
-      sentSec += 0.1;
-      if (ws?.readyState === 1 && !queue.length) ws.send(e.data);
-      else if (queue.length < 6000) queue.push(e.data); // 最多暂存 10 分钟
-    };
-    ctx.createMediaStreamSource(stream).connect(node);
+    // 在点击当下建立并 resume AudioContext（浏览器要求使用者手势）
+    if (!ctx || ctx.state === "closed") { ctx = new AudioContext({ sampleRate: 16000 }); node = null; }
+    const resumed = ctx.resume().catch(() => {});
+    const s = await openBuiltin();
+    await Promise.race([resumed, new Promise((r) => setTimeout(r, 1000))]);
+    if (ctx.state !== "running") { s.getTracks().forEach((t) => t.stop()); throw Object.assign(new Error("AudioContext 未启动"), { name: "NeedGesture" }); }
+    if (!node) {
+      try { await ctx.audioWorklet.addModule("/capture-worklet.js"); }
+      catch (e) { s.getTracks().forEach((t) => t.stop()); throw Object.assign(new Error(e.message), { name: "Worklet" }); }
+      node = new AudioWorkletNode(ctx, "capture");
+      node.port.onmessage = (e) => {
+        checkSilence(e.data);
+        sentSec += 0.1;
+        if (ws?.readyState === 1 && !queue.length) ws.send(e.data);
+        else if (queue.length < 6000) queue.push(e.data); // 最多暂存 10 分钟
+      };
+    }
+    attach(s);
     recording = true; startedAt = performance.now();
     $("#ov").classList.remove("show");
+    status(`🎙 ${micLabel}`); setTimeout(() => { if ($("#status").textContent.startsWith("🎙")) status(""); }, 4000);
     try { wakeLock = await navigator.wakeLock.request("screen"); } catch {}
   } catch (e) {
-    stream?.getTracks().forEach((t) => t.stop()); ctx?.close().catch(() => {});
+    stream?.getTracks().forEach((t) => t.stop());
     $("#ov").classList.add("show"); $("#ovGo").disabled = false;
-    if (!e.gesture) $("#ovText").textContent = "⚠ 无法使用麦克风：" + e.message + "（请在网址列左侧允许麦克风）";
+    if (e.name === "NeedGesture") { ovMsg("请再按一次开始"); return; }
+    if (e.name === "NoBuiltin" || e.name === "NotFoundError" || e.name === "OverconstrainedError") $("#ovGo").textContent = "↻ 重试";
+    ovMsg(`⚠ ${MIC_ERR[e.name] || "无法使用麦克风：" + e.message}（${e.name || "Error"}）`);
   }
 }
 document.addEventListener("visibilitychange", async () => { if (recording && document.visibilityState === "visible") try { wakeLock = await navigator.wakeLock.request("screen"); } catch {} });
@@ -176,6 +246,7 @@ window.addEventListener("beforeunload", (e) => { if (recording) { e.preventDefau
   const st = await api("/api/status").catch(() => ({}));
   zhOn = !!st.translate?.hasKey;
   fillProv(st.translate || {});
+  if (st.translate?.fallbackNote) status("⚠ " + st.translate.fallbackNote, true);
   if (!st.whisperReady) status("转写引擎载入中…（音频会先排队）", true);
   else status("");
   connect();

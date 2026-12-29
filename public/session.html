@@ -17,6 +17,7 @@
     <button id="bSmall">A-</button><button id="bBig">A+</button>
     <button id="bZh">中文：开</button>
     <button id="bRefine" title="用较慢但较准的整段转写重新产生逐字稿（星号与可沿用的翻译会保留）">🔁 精修（较准，约 2–3 分钟）</button>
+    <button class="primary" id="bExp" title="导出逐字稿（TXT / Markdown / 字幕 / PDF）">⬇ 导出</button>
     <button id="bCopy" title="复制资料夹路径，方便在 Claude Code 打开">📋 复制路径</button>
   </div>
   <div class="body">
@@ -28,13 +29,11 @@
   </div>
   <div class="player" id="player"><audio id="audio" controls preload="metadata"></audio>
     <select id="rate" style="width:auto"><option>0.75</option><option selected>1</option><option>1.25</option><option>1.5</option><option>2</option></select>
-    <div class="menu" id="exp"><button id="bExp">⬇ 导出</button><div class="pop">
-      <a data-f="txt">纯文字 .txt</a><a data-f="md">Markdown .md</a><a data-f="bilingual-md">中英对照 .md</a><a data-f="srt">字幕 .srt（中英）</a><a data-f="vtt">字幕 .vtt（中英）</a>
-    </div></div>
   </div>
 </div>
 <script type="module">
 import { $, esc, api, hms, dateStr, md } from "/common.js";
+import { openExport } from "/export-dialog.js";
 const qs = new URLSearchParams(location.search), id = qs.get("id");
 let S, showZh = localStorage.showZh !== "0", fs = +localStorage.fs || 17, onlyStars = false, cur = -1;
 
@@ -89,9 +88,7 @@ $("#title").onclick = async () => {
 };
 
 // ---------- 导出 ----------
-$("#bExp").onclick = (e) => { e.stopPropagation(); $("#exp").classList.toggle("open"); };
-document.addEventListener("click", () => $("#exp").classList.remove("open"));
-$("#exp .pop").onclick = (e) => { const a = e.target.closest("[data-f]"); if (a) location.href = `/api/sessions/${id}/export?format=${a.dataset.f}`; };
+$("#bExp").onclick = () => openExport(id);
 
 // ---------- 精修 ----------
 const busy = () => S.status === "queued" || S.status === "refining";

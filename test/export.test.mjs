@@ -1,0 +1,42 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { exportSession, MISSING_ZH } from "../lib/export.js";
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "exp-"));
+fs.writeFileSync(path.join(dir, "meta.json"), JSON.stringify({ title: "Week 1", course: "BIO", createdAt: "2026-09-01T10:00:00Z" }));
+fs.writeFileSync(path.join(dir, "transcript.json"), JSON.stringify({ lines: [
+  { i: 0, start: 1, end: 3, en: "Hello class.", zh: "大家好。" },
+  { i: 1, start: 65, end: 68, en: "Cells divide.", star: true },
+] }));
+
+test("预设只有英文、含时间戳、档名标示（英文）", async () => {
+  const e = await exportSession(dir, "txt", {});
+  assert.equal(e.filename, "BIO - Week 1（英文）.txt");
+  assert.match(e.data, /\[00:01\] Hello class\./);
+  assert.match(e.data, /\[01:05\] ★ Cells divide\./);
+  assert.doesNotMatch(e.data, /大家好/);
+});
+test("只有中文：缺的句子标示未翻译", async () => {
+  const e = await exportSession(dir, "md", { lang: "zh", timestamps: false });
+  assert.match(e.data, /^大家好。$/m);
+  assert.ok(e.data.includes(MISSING_ZH)); assert.doesNotMatch(e.data, /Hello|\[00/);
+  assert.equal(e.missingZh, 1);
+});
+test("中英对照 + 只导出重点", async () => {
+  const e = await exportSession(dir, "srt", { lang: "both", starredOnly: true });
+  assert.equal(e.filename, "BIO - Week 1（中英对照·重点）.srt");
+  assert.equal(e.data, `1\n00:01:05,000 --> 00:01:08,000\nCells divide.\n${MISSING_ZH}\n`);
+});
+test("VTT 英文、PDF 列印页", async () => {
+  assert.equal((await exportSession(dir, "vtt", { lang: "en" })).data, "WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHello class.\n\n00:01:05.000 --> 00:01:08.000\nCells divide.\n");
+  const h = await exportSession(dir, "pdf", { lang: "both" });
+  assert.match(h.mime, /text\/html/); assert.match(h.data, /print\(\)/); assert.match(h.data, /大家好/);
+});
+test("旧格式相容：bilingual-md 与无 opts 的 srt", async () => {
+  const b = await exportSession(dir, "bilingual-md");
+  assert.equal(b.filename, "BIO - Week 1.zh-en.md"); assert.match(b.data, /> 大家好。/);
+  assert.match((await exportSession(dir, "srt")).data, /Hello class\.\n大家好。/);
+});

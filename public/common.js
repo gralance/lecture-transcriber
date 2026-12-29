@@ -28,3 +28,16 @@ export function md(src) {
   }
   return out + (list ? "</ul>" : "");
 }
+
+// ---------- 麦克风：只允许 MacBook 内建麦克风（不用蓝牙 / 虚拟装置 / 系统预设） ----------
+export const BUILTIN_MIC = /MacBook|Built-in|内建|內建/i;
+/** 找内建麦克风；没有权限时先要一次权限才有名称。找不到回传 null */
+export async function findBuiltinMic() {
+  const pick = (devs) => devs.find((d) => d.kind === "audioinput" && d.deviceId !== "default" && d.deviceId !== "communications" && BUILTIN_MIC.test(d.label));
+  let devs = await navigator.mediaDevices.enumerateDevices();
+  if (!devs.some((d) => d.kind === "audioinput" && d.label)) {
+    (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((t) => t.stop());
+    devs = await navigator.mediaDevices.enumerateDevices();
+  }
+  return pick(devs) || null;
+}

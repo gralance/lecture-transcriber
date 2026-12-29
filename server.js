@@ -93,7 +93,7 @@ const looped = (ws) => { const t = ws.map(key).join(" "); return /(\b.{6,}?\b)( 
 
 // ---------------- 边听边转（字级 LocalAgreement-2） ----------------
 // ---------------- 中文翻译（服务器端 LLM，与转写并行） ----------------
-const llama = createLlama({ port: PORT + 2, model: path.resolve(DIR, "models", getConfig().localModel) });
+const llama = createLlama({ port: PORT + 2, model: () => path.resolve(DIR, "models", getConfig().localModel) });
 const tr = createTranslator({ getConfig, ensureLocal: () => llama.ensure() });
 // 本地模型只在选用时执行；切走就关掉（释放约 5 GB 记忆体）
 function syncLocal() { if (getConfig().provider === "local" && !process.env.TRANSLATE_MOCK) llama.ensure().catch((e) => console.error("[llama]", e.message)); else llama.stop(); }
@@ -122,9 +122,14 @@ async function applyZh(dir, i, en, zh, ms) {
   });
   exportsSoon(dir);
 }
+// 串流中的部分译文：设定「中文逐字显示」开启时才推给录音中的页面，不存档
+function partialZh(dir, i, en, text) {
+  const s = sessByDir.get(dir), l = s?.lines[i];
+  if (l && l.en === en && !l.zh && getConfig().streamZh) s.send({ type: "zh-partial", i, text });
+}
 function queueZh(dir, lines, l) {
   const ctx = lines.slice(Math.max(0, l.i - 2), l.i).map((x) => x?.en);
-  return tr.enqueue({ key: `${path.relative(ROOT, dir)}#${l.i}`, en: l.en, ctx, onDone: (zh, ms) => applyZh(dir, l.i, l.en, zh, ms) });
+  return tr.enqueue({ key: `${path.relative(ROOT, dir)}#${l.i}`, en: l.en, ctx, onPartial: (t) => partialZh(dir, l.i, l.en, t), onDone: (zh, ms) => applyZh(dir, l.i, l.en, zh, ms) });
 }
 async function translateMissing(dir) {
   const t = JSON.parse(await fsp.readFile(path.join(dir, "transcript.json"), "utf8").catch(() => '{"lines":[]}'));
@@ -394,7 +399,17 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, { ok: true });
       }
       if (m[2] === "/export") {
-        const e = await exportSession(d, u.searchParams.get("format") || "txt");
+        const sp = u.searchParams, fmt = sp.get("format") || "txt";
+        const opts = sp.has("lang") || sp.has("ts") || sp.has("starred")
+          ? { lang: sp.get("lang") || "en", timestamps: sp.get("ts") !== "0", starredOnly: sp.get("starred") === "1" } : undefined;
+        const lang = opts?.lang || (fmt.startsWith("bilingual") ? "both" : "en");
+        // 要中文：先把还没翻的句子翻好（有设定翻译引擎时；最多等 60 秒），翻不了的标示「（未翻译）」
+        if (lang !== "en" && publicConfig().hasKey && !live.has(m[1])) {
+          await translateMissing(d).catch(() => 0);
+          for (let k = 0; k < 600 && zhPending(d); k++) await new Promise((r) => setTimeout(r, 100));
+          await withFile(d, async () => {});
+        }
+        const e = await exportSession(d, fmt, opts);
         const ascii = e.filename.replace(/[^\x20-\x7e]/g, "_").replace(/"/g, "");
         res.writeHead(200, { "content-type": e.mime, "content-disposition": `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(e.filename)}` });
         return res.end(e.data);
