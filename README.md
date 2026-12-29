@@ -21,6 +21,9 @@ npm start
 - 录音页：⭐ 标记重点（或按 S）、A-/A+ 字体、中文开关；往上捲动会暂停自动捲动。
 - 结束后进入详情页：点任一句跳到该处播放、播放时高亮目前句子。
 - 档案存在 `~/Lectures/<课程>/<日期 时间 标题>/`（transcript.md、bilingual.md、audio.m4a…）。
+- 下课后自动「精修」：服务器用 `whisper-cli`（large-v3-turbo + Silero VAD）把整段 audio.m4a 重新转写一次，句子切得更准、错字更少（100 分钟约 2–3 分钟，M3 Max）。首页状态显示「精修中 N%」，详情页完成后自动更新；星号保留，英文有变的句子会在详情页用 Chrome 内建翻译重新补中文。原本的即时版存成 `transcript.live.json`。录音中不会开始精修（避免抢 GPU）。详情页可按「🔁 重新精修」。首次精修会自动下载 VAD 模型（约 1 MB）。
+- 详情页「⬇ 导出」：txt / md / 中英对照 md / srt / vtt。
+- 首页搜索框同时搜逐字稿内容（中英文），点结果直接跳到该句。
 - AI 笔记：`cd ~/Lectures && claude`，输入 `/lecture-notes` → 产生 notes.md，详情页右侧会显示。
 
 ## 运作方式
@@ -36,4 +39,4 @@ npm run bench -- /tmp/t.wav
 ```
 会以真实速度串流音档，输出每个字「说完 → 第一次出现在画面」的延迟、推理时间、与离线整段转写的差异。
 
-环境变数：`PORT`（预设 5317，whisper 用 PORT+1）、`LECTURES_DIR`、`WHISPER_MODEL`、`WHISPER_THREADS`、`MAX_WIN`、`STEP_MS`、`DEBUG_STEP=1`。
+环境变数：`PORT`（预设 5317，whisper 用 PORT+1）、`LECTURES_DIR`、`WHISPER_MODEL`、`WHISPER_THREADS`、`MAX_WIN`、`STEP_MS`、`DEBUG_STEP=1`、`NO_REFINE=1`（关闭自动精修）。

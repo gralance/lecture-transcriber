@@ -11,6 +11,9 @@ import os from "node:os";
 import { spawn, execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
+import { refineSession } from "./lib/refine.js";
+import { exportSession } from "./lib/export.js";
+import { searchAll } from "./lib/search.js";
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const PORT = +process.env.PORT || 5317;
@@ -187,8 +190,8 @@ class LiveSession {
     if (DEBUG_STEP) console.log(`[step] t=${end.toFixed(1)} win=${dur.toFixed(1)}s ${ms}ms +${k} :: ${this.partialText(rest)}`);
     this.send({ type: "partial", text: this.partialText(rest), ms });
   }
-  setZh(i, zh) { if (this.lines[i]) { this.lines[i].zh = zh; this.saveSoon(); } }
-  setStar(i, v) { if (this.lines[i]) { this.lines[i].star = !!v; this.saveSoon(); } }
+  setZh(i, zh) { if (frozenDirs.has(this.dir)) return; if (this.lines[i]) { this.lines[i].zh = zh; this.saveSoon(); } }
+  setStar(i, v) { if (frozenDirs.has(this.dir)) return; if (this.lines[i]) { this.lines[i].star = !!v; this.saveSoon(); } }
   saveSoon() { clearTimeout(this.st); this.st = setTimeout(() => this.save().then(() => this.done && writeExports(this.dir)), 1000); }
   save() { return fsp.writeFile(path.join(this.dir, "transcript.json"), JSON.stringify({ lines: this.lines }, null, 1)); }
   async close() {
@@ -200,6 +203,8 @@ class LiveSession {
     await this.save();
     await finalize(this.dir, this.samples / RATE);
     this.done = true; // 之后仍可收 zh（结束后补翻的最后几句）
+    // 精修：等几秒让浏览器补翻的最后几句存进来，再排入队列
+    queueRefine(this.dir, 8000);
   }
 }
 const DEBUG_STEP = !!process.env.DEBUG_STEP;
@@ -225,6 +230,48 @@ async function writeExports(dir) {
   await fsp.writeFile(path.join(dir, "bilingual.md"), head + lines.map((l) => `[${ts(l.start)}]${l.star ? " ⭐" : ""} ${l.en}\n${l.zh || ""}`).join("\n\n") + "\n");
 }
 
+// ---------------- 精修队列（下课后用 whisper-cli 整段重转） ----------------
+// 状态持久化在 meta.status：queued → refining → done。服务器重启时会把 queued/refining 的重新排入。
+const refineQ = [];
+const frozenDirs = new Set();            // dir 列表
+const refineProg = new Map();  // dir -> {pct, phase}
+let refineBusy = false;
+async function queueRefine(dir, delay = 0) {
+  if (process.env.NO_REFINE) return;
+  if (refineQ.includes(dir) || refineProg.has(dir)) return;
+  if (!fs.existsSync(path.join(dir, "audio.m4a"))) return;
+  try { const mt = await readMeta(dir); mt.status = "queued"; delete mt.refineError; await writeMeta(dir, mt); } catch { return; }
+  refineProg.set(dir, { pct: 0, phase: "queued" });
+  setTimeout(() => { refineQ.push(dir); runRefine(); }, delay);
+}
+async function runRefine() {
+  if (refineBusy || !refineQ.length) return;
+  // 有课正在录音时先不跑（whisper-cli 会跟即时转写抢 GPU，拖慢字幕）
+  if ([...live.values()].some((s) => !s.closed)) { clearTimeout(runRefine.t); runRefine.t = setTimeout(runRefine, 15000); return; }
+  refineBusy = true;
+  const dir = refineQ.shift();
+  frozenDirs.add(dir); // 之后不再让即时 session（结束后补翻）覆写 transcript.json
+  const t0 = Date.now();
+  try {
+    const r = await refineSession(dir, { onProgress: (pct, phase) => refineProg.set(dir, { pct, phase }) });
+    await writeExports(dir);
+    console.log(`[refine] ${path.relative(ROOT, dir)}：${r.lines.length} 句，${((Date.now() - t0) / 1000).toFixed(0)} 秒，需重翻 ${r.changed}`);
+  } catch (e) { console.error("[refine] 失败", path.relative(ROOT, dir), e.message); }
+  refineProg.delete(dir);
+  refineBusy = false;
+  runRefine();
+}
+async function resumeRefines() {
+  for (const course of await fsp.readdir(ROOT).catch(() => [])) {
+    if (course.startsWith(".")) continue;
+    for (const s of await fsp.readdir(path.join(ROOT, course)).catch(() => [])) {
+      const d = path.join(ROOT, course, s);
+      try { const mt = await readMeta(d); if (mt.status === "queued" || mt.status === "refining") queueRefine(d); } catch {}
+    }
+  }
+}
+const refineInfo = (d) => refineProg.get(d) || null;
+
 // ---------------- 档案 ----------------
 const metaPath = (d) => path.join(d, "meta.json");
 const readMeta = async (d) => JSON.parse(await fsp.readFile(metaPath(d), "utf8"));
@@ -245,7 +292,7 @@ async function listSessions() {
     for (const s of await fsp.readdir(cd)) {
       const d = path.join(cd, s);
       try {
-        const m = { id: idOf(d), ...(await readMeta(d)) };
+        const m = { id: idOf(d), ...(await readMeta(d)), refine: refineInfo(d) };
         if (m.status === "recording" && !live.has(m.id)) m.status = "interrupted";
         out.push(m);
       } catch {}
@@ -263,6 +310,10 @@ const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, "http://x");
   try {
     if (u.pathname === "/api/status") return json(res, 200, { whisperReady, root: ROOT });
+    if (u.pathname === "/api/search") {
+      const hits = await searchAll(ROOT, u.searchParams.get("q") || "", { limit: 100 });
+      return json(res, 200, hits.map((h) => ({ ...h, id: idOf(path.join(ROOT, h.id)) })));
+    }
     if (u.pathname === "/api/sessions" && req.method === "GET") return json(res, 200, await listSessions());
     if (u.pathname === "/api/trash" && req.method === "GET") {
       const td = path.join(ROOT, ".trash"), out = [];
@@ -279,13 +330,26 @@ const server = http.createServer(async (req, res) => {
       await writeMeta(d, meta);
       return json(res, 200, { id: idOf(d), ...meta });
     }
-    const m = u.pathname.match(/^\/api\/sessions\/([\w-]+)(\/audio|\/restore)?$/);
+    const m = u.pathname.match(/^\/api\/sessions\/([\w-]+)(\/audio|\/restore|\/export|\/refine)?$/);
     if (m) {
       const d = dirOf(m[1]);
       if (m[2] === "/restore") {
         const mt = await readMeta(d); delete mt.deletedAt; await writeMeta(d, mt);
         const cd = path.join(ROOT, safe(mt.course)); await fsp.mkdir(cd, { recursive: true });
         await fsp.rename(d, path.join(cd, path.basename(d).replace(/-\d{13}$/, "")));
+        return json(res, 200, { ok: true });
+      }
+      if (m[2] === "/export") {
+        const e = await exportSession(d, u.searchParams.get("format") || "txt");
+        const ascii = e.filename.replace(/[^\x20-\x7e]/g, "_").replace(/"/g, "");
+        res.writeHead(200, { "content-type": e.mime, "content-disposition": `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(e.filename)}` });
+        return res.end(e.data);
+      }
+      if (m[2] === "/refine") {
+        if (req.method !== "POST") return json(res, 405, {});
+        if (live.has(m[1])) return json(res, 409, { error: "录音中，无法精修" });
+        if (!fs.existsSync(path.join(d, "audio.m4a"))) return json(res, 400, { error: "没有音档" });
+        await queueRefine(d);
         return json(res, 200, { ok: true });
       }
       if (m[2]) {
@@ -303,11 +367,18 @@ const server = http.createServer(async (req, res) => {
       if (req.method === "GET") {
         const tr = JSON.parse(await fsp.readFile(path.join(d, "transcript.json"), "utf8").catch(() => '{"lines":[]}'));
         const notes = await fsp.readFile(path.join(d, "notes.md"), "utf8").catch(() => "");
-        return json(res, 200, { id: m[1], ...(await readMeta(d)), lines: tr.lines, notes, hasAudio: fs.existsSync(path.join(d, "audio.m4a")), dir: d });
+        return json(res, 200, { id: m[1], ...(await readMeta(d)), lines: tr.lines, refined: tr.refined || null, refine: refineInfo(d), notes, hasAudio: fs.existsSync(path.join(d, "audio.m4a")), dir: d });
       }
       if (req.method === "PATCH") {
         const b = await body(req);
-        if (b.lines) { await fsp.writeFile(path.join(d, "transcript.json"), JSON.stringify({ lines: b.lines }, null, 1)); await writeExports(d); }
+        if (b.lines) {
+          if (refineProg.get(d)?.phase && refineProg.get(d).phase !== "queued") return json(res, 409, { error: "精修中，请稍后" });
+          // 保留 transcript.json 其他栏位（如 refined）；写入用 tmp+rename 避免半个档案
+          const f = path.join(d, "transcript.json");
+          const old = JSON.parse(await fsp.readFile(f, "utf8").catch(() => "{}"));
+          await fsp.writeFile(f + ".tmp", JSON.stringify({ ...old, lines: b.lines }, null, 1)); await fsp.rename(f + ".tmp", f);
+          await writeExports(d);
+        }
         if (b.title) { const mt = await readMeta(d); mt.title = b.title; await writeMeta(d, mt); await writeExports(d); }
         return json(res, 200, { ok: true });
       }
@@ -341,7 +412,7 @@ wss.on("connection", async (ws, req) => {
   if (s && !s.closed) { clearTimeout(s.orphan); s.ws = ws; s.send({ type: "resume", lines: s.lines, sec: s.samples / RATE }); }
   else {
     const mt = await readMeta(d).catch(() => null);
-    if (!mt || mt.status === "done") { ws.send(JSON.stringify({ type: "error", message: "这堂课已经结束" })); return ws.close(); }
+    if (!mt || mt.status !== "recording") { ws.send(JSON.stringify({ type: "error", message: "这堂课已经结束" })); return ws.close(); }
     s = new LiveSession(ws, d); live.set(id, s);
     if (s.samples) s.send({ type: "resume", lines: s.lines, sec: s.samples / RATE });
   }
@@ -357,4 +428,4 @@ wss.on("connection", async (ws, req) => {
   });
 });
 
-server.listen(PORT, "127.0.0.1", () => console.log(`课堂逐字稿：http://localhost:${PORT}   （档案：${ROOT}）`));
+server.listen(PORT, "127.0.0.1", () => { console.log(`课堂逐字稿：http://localhost:${PORT}   （档案：${ROOT}）`); resumeRefines(); });

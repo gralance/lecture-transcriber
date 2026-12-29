@@ -16,6 +16,7 @@
     <button id="bStars" title="只显示标记重点的句子">⭐ 只看重点</button>
     <button id="bSmall">A-</button><button id="bBig">A+</button>
     <button id="bZh">中文：开</button>
+    <button id="bRefine" title="用较慢但较准的整段转写重新产生逐字稿（星号与可沿用的翻译会保留）">🔁 重新精修</button>
     <button id="bCopy" title="复制资料夹路径，方便在 Claude Code 打开">📋 复制路径</button>
   </div>
   <div class="body">
@@ -27,11 +28,14 @@
   </div>
   <div class="player" id="player"><audio id="audio" controls preload="metadata"></audio>
     <select id="rate" style="width:auto"><option>0.75</option><option selected>1</option><option>1.25</option><option>1.5</option><option>2</option></select>
+    <div class="menu" id="exp"><button id="bExp">⬇ 导出</button><div class="pop">
+      <a data-f="txt">纯文字 .txt</a><a data-f="md">Markdown .md</a><a data-f="bilingual-md">中英对照 .md</a><a data-f="srt">字幕 .srt（中英）</a><a data-f="vtt">字幕 .vtt（中英）</a>
+    </div></div>
   </div>
 </div>
 <script type="module">
-import { $, esc, api, hms, dateStr, md } from "/common.js";
-const id = new URLSearchParams(location.search).get("id");
+import { $, esc, api, hms, dateStr, md, makeTranslator } from "/common.js";
+const qs = new URLSearchParams(location.search), id = qs.get("id");
 let S, showZh = localStorage.showZh !== "0", fs = +localStorage.fs || 17, onlyStars = false, cur = -1;
 
 function render() {
@@ -58,7 +62,7 @@ $("#list").addEventListener("click", async (e) => {
   const ln = e.target.closest(".ln"); if (!ln) return;
   if (e.target.closest(".sbtn")) {
     const l = S.lines[+ln.dataset.i]; l.star = !l.star; ln.classList.toggle("star", l.star);
-    await api(`/api/sessions/${id}`, { method: "PATCH", body: { lines: S.lines } });
+    await api(`/api/sessions/${id}`, { method: "PATCH", body: { lines: S.lines } }).catch((e) => { l.star = !l.star; ln.classList.toggle("star", l.star); alert(e.message); });
     return;
   }
   if (!S.hasAudio) return;
@@ -84,6 +88,61 @@ $("#title").onclick = async () => {
   await api(`/api/sessions/${id}`, { method: "PATCH", body: { title: t } }); S.title = t; $("#title").textContent = t; document.title = t + " · 课堂逐字稿";
 };
 
+// ---------- 导出 ----------
+$("#bExp").onclick = (e) => { e.stopPropagation(); $("#exp").classList.toggle("open"); };
+document.addEventListener("click", () => $("#exp").classList.remove("open"));
+$("#exp .pop").onclick = (e) => { const a = e.target.closest("[data-f]"); if (a) location.href = `/api/sessions/${id}/export?format=${a.dataset.f}`; };
+
+// ---------- 精修 ----------
+const busy = () => S.status === "queued" || S.status === "refining";
+$("#bRefine").onclick = async () => {
+  if (!confirm("用整段转写重新产生逐字稿？\n（约需数分钟；星号会保留，内容有变的句子会重新翻译）")) return;
+  try { await api(`/api/sessions/${id}/refine`, { method: "POST" }); } catch (e) { return alert(e.message); }
+  S.status = "queued"; showRefine(); poll();
+};
+function showRefine() {
+  $("#bRefine").disabled = busy() || !S.hasAudio;
+  $("#status").textContent = S.status === "queued" ? "⏳ 等待精修…" : S.status === "refining" ? `✨ 精修中 ${S.refine?.pct ?? 0}%（完成后自动更新）` : S.refineError ? "⚠ 精修失败：" + S.refineError.slice(0, 80) : S.refined ? "✓ 已精修" : "";
+}
+async function poll() {
+  clearTimeout(poll.t);
+  const st = await api(`/api/sessions/${id}`).catch(() => null);
+  if (!st) return (poll.t = setTimeout(poll, 3000));
+  const was = busy();
+  Object.assign(S, { status: st.status, refine: st.refine, refineError: st.refineError, refined: st.refined });
+  if (busy()) { showRefine(); poll.t = setTimeout(poll, 2000); return; }
+  if (was) { S.lines = st.lines; render(); }
+  showRefine(); translatePending();
+}
+
+// ---------- 精修后：内容有变的句子用 Chrome 内建翻译补中文 ----------
+let translating = false;
+async function translatePending() {
+  if (translating || busy()) return;
+  const todo = S.lines.filter((l) => l.needsTranslate);
+  if (!todo.length) return;
+  translating = true;
+  try {
+    const tr = await makeTranslator((m) => m && ($("#status").textContent = m));
+    if (!tr) return;
+    let n = 0, last = Date.now();
+    for (const l of todo) {
+      if (busy()) break;
+      try { l.zh = await tr.translate(l.en); delete l.needsTranslate; } catch { continue; }
+      const el = document.querySelector(`.ln[data-i="${l.i}"] .zh`); if (el) el.textContent = l.zh;
+      $("#status").textContent = `翻译中 ${++n}/${todo.length}`;
+      if (Date.now() - last > 5000) { last = Date.now(); await api(`/api/sessions/${id}`, { method: "PATCH", body: { lines: S.lines } }).catch(() => {}); }
+    }
+    await api(`/api/sessions/${id}`, { method: "PATCH", body: { lines: S.lines } }).catch(() => {});
+    showRefine();
+  } catch (e) {
+    // 语言包要下载时需使用者手势：点一下页面再继续
+    $("#status").textContent = "点一下页面以开始翻译中文";
+    document.addEventListener("click", () => { translating = false; translatePending(); }, { once: true });
+    return;
+  } finally { if (translating) translating = false; }
+}
+
 (async () => {
   applyView();
   try { S = await api(`/api/sessions/${id}`); } catch { $("#list").innerHTML = `<div class="empty">找不到这堂课</div>`; return; }
@@ -93,6 +152,16 @@ $("#title").onclick = async () => {
   $("#meta").textContent = `${S.course} · ${dateStr(S.createdAt)} · ${hms(S.duration)}`;
   render();
   if (S.hasAudio) $("#audio").src = `/api/sessions/${id}/audio`; else $("#player").innerHTML = `<span class="status">（没有音档）</span>`;
+  showRefine();
+  if (busy()) poll(); else translatePending();
+  // 从搜索结果进来：跳到该句并高亮
+  if (qs.has("i") || qs.has("t")) {
+    const t = +qs.get("t") || 0;
+    const l = (qs.has("i") && S.lines.find((x) => x.i === +qs.get("i") && Math.abs(x.start - t) < 1)) || S.lines.reduce((a, x) => (x.start <= t + 0.05 ? x : a), S.lines[0]);
+    const el = l && document.querySelector(`.ln[data-i="${l.i}"]`);
+    if (el) { el.classList.add("hl"); el.scrollIntoView({ block: "center" }); setTimeout(() => el.classList.remove("hl"), 6000); }
+    if (S.hasAudio) $("#audio").currentTime = l ? l.start : t;
+  }
   $("#notes").innerHTML = S.notes ? md(S.notes)
     : `<p style="color:var(--sub)">还没有笔记。</p><p>在终端机执行：</p><p><code>cd ~/Lectures &amp;&amp; claude</code></p><p>然后输入 <code>/lecture-notes</code>（预设处理最新一堂），就会在这堂课的资料夹产生 <code>notes.md</code>，重新整理本页即可看到。</p><p style="color:var(--muted);font-size:12px">资料夹：${esc(S.dir)}</p>`;
 })();

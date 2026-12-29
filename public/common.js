@@ -12,7 +12,7 @@ export const hms = (s) => {
   return (h ? h + ":" + String(m).padStart(2, "0") : String(m).padStart(2, "0")) + ":" + String(x).padStart(2, "0");
 };
 export const dateStr = (iso) => { const d = new Date(iso); return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
-export const STATUS = { recording: ["录音中", "rec"], done: ["已完成", "done"], interrupted: ["已中断", "int"] };
+export const STATUS = { recording: ["录音中", "rec"], done: ["已完成", "done"], interrupted: ["已中断", "int"], queued: ["等待精修", "ref"], refining: ["精修中", "ref"] };
 
 // 极简 Markdown（笔记用）：标题、列表、粗体、行内代码、段落
 export function md(src) {

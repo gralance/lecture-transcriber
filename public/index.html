@@ -20,11 +20,12 @@
   <main class="main">
     <div class="top">
       <h1 id="viewTitle">首页</h1>
-      <input class="search" id="q" placeholder="🔍 搜索名称或课程">
+      <input class="search" id="q" placeholder="🔍 搜索名称、课程或逐字稿内容">
       <button class="primary" id="btnRec"><span class="rec-dot"></span>即时录音转写</button>
       <button disabled title="即将推出">⬆ 导入音档（即将推出）</button>
     </div>
     <div id="cards"></div>
+    <div class="hits" id="hits" hidden></div>
     <table>
       <thead><tr><th>名称</th><th>课程</th><th>时长</th><th>日期</th><th>状态</th><th></th></tr></thead>
       <tbody id="rows"></tbody>
@@ -71,13 +72,30 @@ function render() {
   $("#cards").innerHTML = view === "home" && Object.keys(cs).length
     ? `<div class="cards">${Object.entries(cs).slice(0, 4).map(([c, n]) => `<div class="card" data-view="c:${esc(c)}"><span class="sub">课程</span><b>📁 ${esc(c)}</b><span class="sub">${n} 堂课</span></div>`).join("")}</div>` : "";
   $("#rows").innerHTML = list.map((s) => {
-    const [st, cls] = STATUS[s.status] || [s.status, ""];
+    let [st, cls] = STATUS[s.status] || [s.status, ""];
+    if (s.status === "refining" && s.refine) st += ` ${s.refine.pct}%`;
     const act = view === "trash"
       ? `<button class="ghost" data-restore="${s.id}">还原</button><button class="ghost" data-del="${s.id}">永久删除</button>`
       : `<button class="ghost" data-del="${s.id}" title="移到垃圾桶">🗑</button>`;
     return `<tr data-id="${s.id}" data-st="${s.status}"><td class="name">${esc(s.title)}</td><td>${esc(s.course)}</td><td>${hms(s.duration)}</td><td>${dateStr(s.createdAt)}</td><td><span class="tag ${cls}">${st}</span></td><td class="rowact">${act}</td></tr>`;
   }).join("");
-  $("#empty").hidden = list.length > 0;
+  $("#empty").hidden = list.length > 0 || !!q;
+  // 精修中：定时刷新进度
+  clearTimeout(render.t);
+  if (sessions.some((s) => s.status === "queued" || s.status === "refining")) render.t = setTimeout(load, 3000);
+}
+
+// 全文搜索（逐字稿内容）
+let qSeq = 0;
+async function searchText() {
+  const q = $("#q").value.trim(), my = ++qSeq;
+  if (q.length < 2 || view === "trash") { $("#hits").hidden = true; return; }
+  const hits = await api("/api/search?q=" + encodeURIComponent(q)).catch(() => []);
+  if (my !== qSeq) return;
+  const snip = (t) => esc(t).replace(/«/g, "<mark>").replace(/»/g, "</mark>");
+  $("#hits").hidden = false;
+  $("#hits").innerHTML = `<h3>逐字稿内容：${hits.length} 笔${hits.length >= 100 ? "以上" : ""}</h3>` + (hits.length ? hits.slice(0, 50).map((h) =>
+    `<div class="hit" data-href="/session.html?id=${h.id}&t=${h.start}&i=${h.i}"><div>${snip(h.snippet)}</div><div class="sub">${esc(h.course)} · ${esc(h.title)} · ${hms(h.start)}</div></div>`).join("") : `<div class="sub" style="color:var(--sub)">没有符合的句子</div>`);
 }
 
 document.addEventListener("click", async (e) => {
@@ -91,10 +109,12 @@ document.addEventListener("click", async (e) => {
   }
   const rs = e.target.closest("[data-restore]");
   if (rs) { e.stopPropagation(); await api(`/api/sessions/${rs.dataset.restore}/restore`, { method: "POST" }); return load(); }
+  const hit = e.target.closest("[data-href]");
+  if (hit) return (location.href = hit.dataset.href);
   const tr = e.target.closest("tr[data-id]");
   if (tr && view !== "trash") location.href = (tr.dataset.st === "recording" ? "/live.html?id=" : "/session.html?id=") + tr.dataset.id;
 });
-$("#q").addEventListener("input", render);
+$("#q").addEventListener("input", () => { render(); clearTimeout(searchText.t); searchText.t = setTimeout(searchText, 250); });
 
 // ---------- 新录音 ----------
 $("#btnRec").onclick = async () => {
