@@ -3,61 +3,61 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>课堂逐字稿</title>
+<title>課堂逐字稿</title>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <div class="app">
   <aside class="side">
-    <div class="brand"><span class="dot">课</span>课堂逐字稿</div>
-    <div class="nav" data-view="home">🏠 首页</div>
-    <div class="nav" data-view="all">📄 全部档案 <span class="n" id="nAll"></span></div>
-    <h4>课程</h4>
+    <div class="brand"><span class="dot">課</span>課堂逐字稿</div>
+    <div class="nav" data-view="home">🏠 首頁</div>
+    <div class="nav" data-view="all">📄 全部檔案 <span class="n" id="nAll"></span></div>
+    <h4>課程</h4>
     <div id="courses"></div>
     <div class="nav" data-view="trash" style="margin-top:14px">🗑 垃圾桶</div>
-    <div class="engine" id="engine"><i></i><span>转写引擎启动中…</span></div>
+    <div class="engine" id="engine"><i></i><span>轉寫引擎啟動中…</span></div>
   </aside>
   <main class="main">
     <div class="top">
-      <h1 id="viewTitle">首页</h1>
-      <input class="search" id="q" placeholder="🔍 搜索名称、课程或逐字稿内容">
-      <button class="primary" id="btnRec"><span class="rec-dot"></span>即时录音转写</button>
-      <button disabled title="即将推出">⬆ 导入音档（即将推出）</button>
-      <button id="btnSet" title="翻译服务与 API key">⚙ 设定</button>
+      <h1 id="viewTitle">首頁</h1>
+      <input class="search" id="q" placeholder="🔍 搜尋名稱、課程或逐字稿內容">
+      <button class="primary" id="btnRec"><span class="rec-dot"></span>即時錄音轉寫</button>
+      <button disabled title="即將推出">⬆ 匯入音檔（即將推出）</button>
+      <button id="btnSet" title="翻譯服務與 API key">⚙ 設定</button>
     </div>
     <div id="cards"></div>
     <div class="hits" id="hits" hidden></div>
     <table>
-      <thead><tr><th>名称</th><th>课程</th><th>时长</th><th>日期</th><th>状态</th><th></th></tr></thead>
+      <thead><tr><th>名稱</th><th>課程</th><th>時長</th><th>日期</th><th>狀態</th><th></th></tr></thead>
       <tbody id="rows"></tbody>
     </table>
-    <div class="empty" id="empty" hidden>还没有任何档案。点右上角「即时录音转写」开始第一堂课。</div>
+    <div class="empty" id="empty" hidden>還沒有任何檔案。點右上角「即時錄音轉寫」開始第一堂課。</div>
   </main>
 </div>
 
 <div class="mask" id="mask">
   <form class="modal" id="form" autocomplete="off">
-    <h2>即时录音转写</h2>
-    <div class="field"><label>课程</label><input id="fCourse" list="courseList" placeholder="例如：统计学" required><datalist id="courseList"></datalist></div>
-    <div class="field"><label>标题</label><input id="fTitle" placeholder="例如：第 12 周 回归分析"></div>
-    <div class="field"><label>麦克风</label><div id="fMic" class="check">麦克风：MacBook Pro 麦克风（只使用内建麦克风）</div></div>
-    <div class="field"><label class="check"><input type="checkbox" id="fZh" checked> 显示中文翻译（繁体，服务器端 AI 翻译）</label></div>
+    <h2>即時錄音轉寫</h2>
+    <div class="field"><label>課程</label><input id="fCourse" list="courseList" placeholder="例如：統計學" required><datalist id="courseList"></datalist></div>
+    <div class="field"><label>標題</label><input id="fTitle" placeholder="例如：第 12 周 迴歸分析"></div>
+    <div class="field"><label>麥克風</label><div id="fMic" class="check">麥克風：MacBook Pro 麥克風（只使用內建麥克風）</div></div>
+    <div class="field"><label class="check"><input type="checkbox" id="fZh" checked> 顯示中文翻譯（繁體，伺服器端 AI 翻譯）</label></div>
     <div class="hint" id="fHint"></div>
-    <div class="act"><button type="button" id="fCancel">取消</button><button class="primary" id="fGo">开始录音</button></div>
+    <div class="act"><button type="button" id="fCancel">取消</button><button class="primary" id="fGo">開始錄音</button></div>
   </form>
 </div>
 
 <div class="mask" id="setMask">
   <form class="modal" id="setForm" autocomplete="off">
-    <h2>⚙ 设定</h2>
-    <div class="field"><label>中文翻译服务</label><select id="sProv"><option value="openai">OpenAI</option><option value="local">Hunyuan-MT-7B（本地免费）</option><option value="claude">Claude（Anthropic）</option></select></div>
+    <h2>⚙ 設定</h2>
+    <div class="field"><label>中文翻譯服務</label><select id="sProv"><option value="openai">OpenAI</option><option value="local">Hunyuan-MT-7B（本地免費）</option><option value="claude">Claude（Anthropic）</option></select></div>
     <div class="field"><label>模型</label><input id="sModel"></div>
-    <div class="field"><label>OpenAI API key <span class="sub" id="sOaState"></span></label><input type="password" id="sOaKey" placeholder="sk-…（留空 = 不变更）"></div>
-    <div class="field"><label>Anthropic API key <span class="sub" id="sAnState"></span></label><input type="password" id="sAnKey" placeholder="sk-ant-…（留空 = 不变更）"></div>
-    <div class="field"><label class="check"><input type="checkbox" id="sAuto"> 下课后自动精修（较准，但 100 分钟的课约需 2–3 分钟）</label></div>
-    <div class="field"><label class="check"><input type="checkbox" id="sStreamZh"> 中文逐字显示（边翻边出字；关闭时整句翻完才显示）</label></div>
-    <div class="hint">key 只存在本机 ~/.config/lecture-transcriber/config.json（权限 600），网页不会再显示。</div>
-    <div class="act"><button type="button" id="sCancel">取消</button><button class="primary" id="sSave">储存</button></div>
+    <div class="field"><label>OpenAI API key <span class="sub" id="sOaState"></span></label><input type="password" id="sOaKey" placeholder="sk-…（留空 = 不變更）"></div>
+    <div class="field"><label>Anthropic API key <span class="sub" id="sAnState"></span></label><input type="password" id="sAnKey" placeholder="sk-ant-…（留空 = 不變更）"></div>
+    <div class="field"><label class="check"><input type="checkbox" id="sAuto"> 下課後自動精修（較準，但 100 分鐘的課約需 2–3 分鐘）</label></div>
+    <div class="field"><label class="check"><input type="checkbox" id="sStreamZh"> 中文逐字顯示（邊翻邊出字；關閉時整句翻完才顯示）</label></div>
+    <div class="hint">key 只存在本機 ~/.config/lecture-transcriber/config.json（許可權 600），網頁不會再顯示。</div>
+    <div class="act"><button type="button" id="sCancel">取消</button><button class="primary" id="sSave">儲存</button></div>
   </form>
 </div>
 
@@ -83,25 +83,25 @@ function render() {
   let list = view === "trash" ? trash : view.startsWith("c:") ? sessions.filter((s) => s.course === view.slice(2)) : sessions;
   if (q) list = list.filter((s) => (s.title + " " + s.course).toLowerCase().includes(q));
   if (view === "home" && !q) list = list.slice(0, 8);
-  $("#viewTitle").textContent = view === "home" ? "首页" : view === "all" ? "全部档案" : view === "trash" ? "垃圾桶" : view.slice(2);
-  // 首页：最近课程卡片
+  $("#viewTitle").textContent = view === "home" ? "首頁" : view === "all" ? "全部檔案" : view === "trash" ? "垃圾桶" : view.slice(2);
+  // 首頁：最近課程卡片
   $("#cards").innerHTML = view === "home" && Object.keys(cs).length
-    ? `<div class="cards">${Object.entries(cs).slice(0, 4).map(([c, n]) => `<div class="card" data-view="c:${esc(c)}"><span class="sub">课程</span><b>📁 ${esc(c)}</b><span class="sub">${n} 堂课</span></div>`).join("")}</div>` : "";
+    ? `<div class="cards">${Object.entries(cs).slice(0, 4).map(([c, n]) => `<div class="card" data-view="c:${esc(c)}"><span class="sub">課程</span><b>📁 ${esc(c)}</b><span class="sub">${n} 堂課</span></div>`).join("")}</div>` : "";
   $("#rows").innerHTML = list.map((s) => {
     let [st, cls] = STATUS[s.status] || [s.status, ""];
     if (s.status === "refining" && s.refine) st += ` ${s.refine.pct}%`;
     const act = view === "trash"
-      ? `<button class="ghost" data-restore="${s.id}">还原</button><button class="ghost" data-del="${s.id}">永久删除</button>`
-      : `<button class="ghost" data-exp="${s.id}" title="导出逐字稿">⬇ 导出</button><button class="ghost" data-del="${s.id}" title="移到垃圾桶">🗑</button>`;
+      ? `<button class="ghost" data-restore="${s.id}">還原</button><button class="ghost" data-del="${s.id}">永久刪除</button>`
+      : `<button class="ghost" data-exp="${s.id}" title="匯出逐字稿">⬇ 匯出</button><button class="ghost" data-del="${s.id}" title="移到垃圾桶">🗑</button>`;
     return `<tr data-id="${s.id}" data-st="${s.status}"><td class="name">${esc(s.title)}</td><td>${esc(s.course)}</td><td>${hms(s.duration)}</td><td>${dateStr(s.createdAt)}</td><td><span class="tag ${cls}">${st}</span></td><td class="rowact">${act}</td></tr>`;
   }).join("");
   $("#empty").hidden = list.length > 0 || !!q;
-  // 精修中：定时刷新进度
+  // 精修中：定時重新整理進度
   clearTimeout(render.t);
   if (sessions.some((s) => s.status === "queued" || s.status === "refining")) render.t = setTimeout(load, 3000);
 }
 
-// 全文搜索（逐字稿内容）
+// 全文搜尋（逐字稿內容）
 let qSeq = 0;
 async function searchText() {
   const q = $("#q").value.trim(), my = ++qSeq;
@@ -110,8 +110,8 @@ async function searchText() {
   if (my !== qSeq) return;
   const snip = (t) => esc(t).replace(/«/g, "<mark>").replace(/»/g, "</mark>");
   $("#hits").hidden = false;
-  $("#hits").innerHTML = `<h3>逐字稿内容：${hits.length} 笔${hits.length >= 100 ? "以上" : ""}</h3>` + (hits.length ? hits.slice(0, 50).map((h) =>
-    `<div class="hit" data-href="/session.html?id=${h.id}&t=${h.start}&i=${h.i}"><div>${snip(h.snippet)}</div><div class="sub">${esc(h.course)} · ${esc(h.title)} · ${hms(h.start)}</div></div>`).join("") : `<div class="sub" style="color:var(--sub)">没有符合的句子</div>`);
+  $("#hits").innerHTML = `<h3>逐字稿內容：${hits.length} 筆${hits.length >= 100 ? "以上" : ""}</h3>` + (hits.length ? hits.slice(0, 50).map((h) =>
+    `<div class="hit" data-href="/session.html?id=${h.id}&t=${h.start}&i=${h.i}"><div>${snip(h.snippet)}</div><div class="sub">${esc(h.course)} · ${esc(h.title)} · ${hms(h.start)}</div></div>`).join("") : `<div class="sub" style="color:var(--sub)">沒有符合的句子</div>`);
 }
 
 document.addEventListener("click", async (e) => {
@@ -120,7 +120,7 @@ document.addEventListener("click", async (e) => {
   const del = e.target.closest("[data-del]");
   if (del) {
     e.stopPropagation();
-    if (view === "trash" && !confirm("永久删除这堂课（含音档）？无法复原。")) return;
+    if (view === "trash" && !confirm("永久刪除這堂課（含音檔）？無法復原。")) return;
     await api(`/api/sessions/${del.dataset.del}`, { method: "DELETE" }); return load();
   }
   const ex = e.target.closest("[data-exp]");
@@ -134,18 +134,18 @@ document.addEventListener("click", async (e) => {
 });
 $("#q").addEventListener("input", () => { render(); clearTimeout(searchText.t); searchText.t = setTimeout(searchText, 250); });
 
-// ---------- 新录音 ----------
+// ---------- 新錄音 ----------
 $("#btnRec").onclick = async () => {
   $("#mask").classList.add("show");
   $("#fCourse").value = localStorage.lastCourse || "";
   $("#fTitle").value = "";
   $("#fZh").checked = localStorage.showZh !== "0";
   setTimeout(() => ($("#fCourse").value ? $("#fTitle") : $("#fCourse")).focus(), 50);
-  // 只使用 MacBook 内建麦克风
+  // 只使用 MacBook 內建麥克風
   try {
     const m = await findBuiltinMic();
-    $("#fMic").textContent = m ? "麦克风：" + m.label : "⚠ 找不到 MacBook 内建麦克风";
-  } catch { $("#fHint").textContent = "⚠ 没有麦克风权限：请在网址列左侧允许麦克风。"; }
+    $("#fMic").textContent = m ? "麥克風：" + m.label : "⚠ 找不到 MacBook 內建麥克風";
+  } catch { $("#fHint").textContent = "⚠ 沒有麥克風許可權：請在網址列左側允許麥克風。"; }
 };
 $("#fCancel").onclick = () => $("#mask").classList.remove("show");
 $("#form").onsubmit = async (e) => {
@@ -161,19 +161,19 @@ async function engine() {
   try {
     const st = await api("/api/status");
     $("#engine").classList.toggle("ok", st.whisperReady);
-    $("#engine span").textContent = (st.whisperReady ? "转写引擎就绪（本机）" : "转写引擎载入中…") + (st.translate?.hasKey ? "" : " · 中文翻译未设定 key");
+    $("#engine span").textContent = (st.whisperReady ? "轉寫引擎就緒（本機）" : "轉寫引擎載入中…") + (st.translate?.hasKey ? "" : " · 中文翻譯未設定 key");
     if (!st.whisperReady) setTimeout(engine, 1500);
-  } catch { $("#engine span").textContent = "服务器未连线"; setTimeout(engine, 3000); }
+  } catch { $("#engine span").textContent = "伺服器未連線"; setTimeout(engine, 3000); }
 }
-// ---------- 设定 ----------
+// ---------- 設定 ----------
 let cfg = null;
 const DEF_MODEL = { openai: "gpt-6-luna", claude: "claude-haiku-5-5", local: "Hunyuan-MT-7B.Q4_K_M.gguf" };
 $("#btnSet").onclick = async () => {
   cfg = await api("/api/config");
   $("#sProv").value = cfg.provider; $("#sModel").value = cfg.model; $("#sModel").disabled = cfg.provider === "local";
   $("#sOaKey").value = ""; $("#sAnKey").value = ""; $("#sAuto").checked = cfg.autoRefine; $("#sStreamZh").checked = !!cfg.streamZh;
-  $("#sOaState").textContent = cfg.openaiKeySource === "extension" ? `（使用 FastTranslate 扩展中的 OpenAI Key（sk-…${cfg.openaiKeyTail}）；填入可覆盖）` : cfg.openaiKeySource === "env" ? "（使用环境变数 OPENAI_API_KEY）" : cfg.hasOpenaiKey ? "（已设定）" : "（未设定）";
-  $("#sAnState").textContent = cfg.hasAnthropicKey ? "（已设定）" : "（未设定）";
+  $("#sOaState").textContent = cfg.openaiKeySource === "extension" ? `（使用 FastTranslate 擴充套件中的 OpenAI Key（sk-…${cfg.openaiKeyTail}）；填入可覆蓋）` : cfg.openaiKeySource === "env" ? "（使用環境變數 OPENAI_API_KEY）" : cfg.hasOpenaiKey ? "（已設定）" : "（未設定）";
+  $("#sAnState").textContent = cfg.hasAnthropicKey ? "（已設定）" : "（未設定）";
   $("#setMask").classList.add("show");
 };
 $("#sProv").onchange = () => { const p = $("#sProv").value; $("#sModel").value = (p === "claude" ? cfg.claudeModel : p === "local" ? cfg.localModel : cfg.openaiModel) || DEF_MODEL[p]; $("#sModel").disabled = p === "local"; };

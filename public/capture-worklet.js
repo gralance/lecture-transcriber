@@ -1,5 +1,5 @@
-// AudioWorklet：把麦克风音频转成 16 kHz Int16，每 100 ms 送一包到主执行绪
-// AudioContext 以 sampleRate:16000 建立时，Chrome 会自动重采样；若不是 16k，这里再做线性重采样
+// AudioWorklet：把麥克風音訊轉成 16 kHz Int16，每 100 ms 送一包到主執行緒
+// AudioContext 以 sampleRate:16000 建立時，Chrome 會自動重取樣；若不是 16k，這裡再做線性重取樣
 class Capture extends AudioWorkletProcessor {
   constructor() {
     super();

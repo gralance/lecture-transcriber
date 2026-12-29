@@ -3,27 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>课堂逐字稿</title>
+<title>課堂逐字稿</title>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <div class="page">
   <div class="bar">
-    <a href="/" class="ghost" title="回首页">←</a>
-    <div><div class="title" id="title" title="点一下改名" style="cursor:text">…</div><div class="meta" id="meta"></div></div>
+    <a href="/" class="ghost" title="回首頁">←</a>
+    <div><div class="title" id="title" title="點一下改名" style="cursor:text">…</div><div class="meta" id="meta"></div></div>
     <div class="grow"></div>
     <span class="status" id="status"></span>
-    <button id="bStars" title="只显示标记重点的句子">⭐ 只看重点</button>
+    <button id="bStars" title="只顯示標記重點的句子">⭐ 只看重點</button>
     <button id="bSmall">A-</button><button id="bBig">A+</button>
-    <button id="bZh">中文：开</button>
-    <button id="bRefine" title="用较慢但较准的整段转写重新产生逐字稿（星号与可沿用的翻译会保留）">🔁 精修（较准，约 2–3 分钟）</button>
-    <button class="primary" id="bExp" title="导出逐字稿（TXT / Markdown / 字幕 / PDF）">⬇ 导出</button>
-    <button id="bCopy" title="复制资料夹路径，方便在 Claude Code 打开">📋 复制路径</button>
+    <button id="bZh">中文：開</button>
+    <button id="bRefine" title="用較慢但較準的整段轉寫重新產生逐字稿（星號與可沿用的翻譯會保留）">🔁 精修（較準，約 2–3 分鐘）</button>
+    <button class="primary" id="bExp" title="匯出逐字稿（TXT / Markdown / 字幕 / PDF）">⬇ 匯出</button>
+    <button id="bCopy" title="複製資料夾路徑，方便在 Claude Code 開啟">📋 複製路徑</button>
   </div>
   <div class="body">
     <div class="tx clickable" id="tx"><div class="tx-inner" id="list"></div></div>
     <aside class="notes">
-      <h3 class="hd">✨ AI 笔记</h3>
+      <h3 class="hd">✨ AI 筆記</h3>
       <div class="md" id="notes"></div>
     </aside>
   </div>
@@ -41,21 +41,21 @@ function render() {
   const ls = onlyStars ? S.lines.filter((l) => l.star) : S.lines;
   $("#list").innerHTML = ls.length ? ls.map((l) => `<div class="ln${l.star ? " star" : ""}" data-i="${l.i}" data-s="${l.start}">
     <div class="t">${hms(l.start)}</div><div class="c"><div class="en">${esc(l.en)}</div><div class="zh">${esc(l.zh)}</div></div>
-    <button class="ghost sbtn" title="标记 / 取消重点">⭐</button></div>`).join("")
-    : `<div class="empty">${onlyStars ? "没有标记重点的句子" : "没有逐字稿内容"}</div>`;
+    <button class="ghost sbtn" title="標記 / 取消重點">⭐</button></div>`).join("")
+    : `<div class="empty">${onlyStars ? "沒有標記重點的句子" : "沒有逐字稿內容"}</div>`;
   cur = -1;
 }
 function applyView() {
   $("#tx").style.setProperty("--fs", fs + "px");
   $("#tx").classList.toggle("hide-zh", !showZh);
-  $("#bZh").textContent = "中文：" + (showZh ? "开" : "关");
+  $("#bZh").textContent = "中文：" + (showZh ? "開" : "關");
   $("#bStars").classList.toggle("primary", onlyStars);
 }
 $("#bSmall").onclick = () => { fs = Math.max(13, fs - 1); localStorage.fs = fs; applyView(); };
 $("#bBig").onclick = () => { fs = Math.min(30, fs + 2); localStorage.fs = fs; applyView(); };
 $("#bZh").onclick = () => { showZh = !showZh; localStorage.showZh = showZh ? "1" : "0"; applyView(); };
 $("#bStars").onclick = () => { onlyStars = !onlyStars; applyView(); render(); };
-$("#bCopy").onclick = async () => { await navigator.clipboard.writeText(S.dir); $("#status").textContent = "已复制：" + S.dir; };
+$("#bCopy").onclick = async () => { await navigator.clipboard.writeText(S.dir); $("#status").textContent = "已複製：" + S.dir; };
 
 $("#list").addEventListener("click", async (e) => {
   const ln = e.target.closest(".ln"); if (!ln) return;
@@ -67,7 +67,7 @@ $("#list").addEventListener("click", async (e) => {
   if (!S.hasAudio) return;
   $("#audio").currentTime = +ln.dataset.s; $("#audio").play();
 });
-// 播放时高亮目前那句
+// 播放時高亮目前那句
 $("#audio").addEventListener("timeupdate", () => {
   const t = $("#audio").currentTime;
   let k = -1; for (const l of S.lines) { if (l.start <= t + 0.05) k = l.i; else break; }
@@ -83,23 +83,23 @@ document.addEventListener("keydown", (e) => {
   if (e.code === "Space") { e.preventDefault(); const a = $("#audio"); a.paused ? a.play() : a.pause(); }
 });
 $("#title").onclick = async () => {
-  const t = prompt("新名称", S.title); if (!t || t === S.title) return;
-  await api(`/api/sessions/${id}`, { method: "PATCH", body: { title: t } }); S.title = t; $("#title").textContent = t; document.title = t + " · 课堂逐字稿";
+  const t = prompt("新名稱", S.title); if (!t || t === S.title) return;
+  await api(`/api/sessions/${id}`, { method: "PATCH", body: { title: t } }); S.title = t; $("#title").textContent = t; document.title = t + " · 課堂逐字稿";
 };
 
-// ---------- 导出 ----------
+// ---------- 匯出 ----------
 $("#bExp").onclick = () => openExport(id);
 
 // ---------- 精修 ----------
 const busy = () => S.status === "queued" || S.status === "refining";
 $("#bRefine").onclick = async () => {
-  if (!confirm("用整段转写重新产生逐字稿？\n（约需数分钟；星号会保留，内容有变的句子会重新翻译）")) return;
+  if (!confirm("用整段轉寫重新產生逐字稿？\n（約需數分鐘；星號會保留，內容有變的句子會重新翻譯）")) return;
   try { await api(`/api/sessions/${id}/refine`, { method: "POST" }); } catch (e) { return alert(e.message); }
   S.status = "queued"; showRefine(); poll();
 };
 function showRefine() {
   $("#bRefine").disabled = busy() || !S.hasAudio;
-  $("#status").textContent = S.status === "queued" ? "⏳ 等待精修…" : S.status === "refining" ? `✨ 精修中 ${S.refine?.pct ?? 0}%（完成后自动更新）` : S.refineError ? "⚠ 精修失败：" + S.refineError.slice(0, 80) : S.refined ? "✓ 已精修" : "";
+  $("#status").textContent = S.status === "queued" ? "⏳ 等待精修…" : S.status === "refining" ? `✨ 精修中 ${S.refine?.pct ?? 0}%（完成後自動更新）` : S.refineError ? "⚠ 精修失敗：" + S.refineError.slice(0, 80) : S.refined ? "✓ 已精修" : "";
 }
 async function poll() {
   clearTimeout(poll.t);
@@ -112,14 +112,14 @@ async function poll() {
   showRefine(); translatePending();
 }
 
-// ---------- 没有中文的句子（录音时没翻完 / 精修后内容有变）：请服务器翻译 ----------
+// ---------- 沒有中文的句子（錄音時沒翻完 / 精修後內容有變）：請伺服器翻譯 ----------
 let zhTimer = null;
 async function translatePending() {
   if (busy() || zhTimer) return;
   if (!S.lines.some((l) => l.en && (l.needsTranslate || !l.zh))) return;
   const r = await api(`/api/sessions/${id}/translate`, { method: "POST" }).catch((e) => ({ error: e.message }));
-  if (r.error) { $("#status").textContent = "⚠ 翻译请求失败：" + r.error; return; }
-  if (!r.hasKey) { $("#status").textContent = "中文翻译未启用：请到首页「⚙ 设定」填入 API key"; return; }
+  if (r.error) { $("#status").textContent = "⚠ 翻譯請求失敗：" + r.error; return; }
+  if (!r.hasKey) { $("#status").textContent = "中文翻譯未啟用：請到首頁「⚙ 設定」填入 API key"; return; }
   const tick = async () => {
     const st = await api(`/api/sessions/${id}`).catch(() => null);
     if (st && !busy()) {
@@ -129,7 +129,7 @@ async function translatePending() {
       }
       const left = S.lines.filter((l) => l.en && !l.zh).length;
       if (!st.zhPending || !left) { zhTimer = null; showRefine(); return; }
-      $("#status").textContent = `翻译中…（剩 ${left} 句）`;
+      $("#status").textContent = `翻譯中…（剩 ${left} 句）`;
     }
     zhTimer = setTimeout(tick, 1000);
   };
@@ -138,16 +138,16 @@ async function translatePending() {
 
 (async () => {
   applyView();
-  try { S = await api(`/api/sessions/${id}`); } catch { $("#list").innerHTML = `<div class="empty">找不到这堂课</div>`; return; }
+  try { S = await api(`/api/sessions/${id}`); } catch { $("#list").innerHTML = `<div class="empty">找不到這堂課</div>`; return; }
   if (S.status === "recording") return (location.href = "/live.html?id=" + id);
-  document.title = S.title + " · 课堂逐字稿";
+  document.title = S.title + " · 課堂逐字稿";
   $("#title").textContent = S.title;
   $("#meta").textContent = `${S.course} · ${dateStr(S.createdAt)} · ${hms(S.duration)}`;
   render();
-  if (S.hasAudio) $("#audio").src = `/api/sessions/${id}/audio`; else $("#player").innerHTML = `<span class="status">（没有音档）</span>`;
+  if (S.hasAudio) $("#audio").src = `/api/sessions/${id}/audio`; else $("#player").innerHTML = `<span class="status">（沒有音檔）</span>`;
   showRefine();
   if (busy()) poll(); else translatePending();
-  // 从搜索结果进来：跳到该句并高亮
+  // 從搜尋結果進來：跳到該句並高亮
   if (qs.has("i") || qs.has("t")) {
     const t = +qs.get("t") || 0;
     const l = (qs.has("i") && S.lines.find((x) => x.i === +qs.get("i") && Math.abs(x.start - t) < 1)) || S.lines.reduce((a, x) => (x.start <= t + 0.05 ? x : a), S.lines[0]);
@@ -156,7 +156,7 @@ async function translatePending() {
     if (S.hasAudio) $("#audio").currentTime = l ? l.start : t;
   }
   $("#notes").innerHTML = S.notes ? md(S.notes)
-    : `<p style="color:var(--sub)">还没有笔记。</p><p>在终端机执行：</p><p><code>cd ~/Lectures &amp;&amp; claude</code></p><p>然后输入 <code>/lecture-notes</code>（预设处理最新一堂），就会在这堂课的资料夹产生 <code>notes.md</code>，重新整理本页即可看到。</p><p style="color:var(--muted);font-size:12px">资料夹：${esc(S.dir)}</p>`;
+    : `<p style="color:var(--sub)">還沒有筆記。</p><p>在終端機執行：</p><p><code>cd ~/Lectures &amp;&amp; claude</code></p><p>然後輸入 <code>/lecture-notes</code>（預設處理最新一堂），就會在這堂課的資料夾產生 <code>notes.md</code>，重新整理本頁即可看到。</p><p style="color:var(--muted);font-size:12px">資料夾：${esc(S.dir)}</p>`;
 })();
 </script>
 </body>

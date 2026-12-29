@@ -12,30 +12,30 @@ fs.writeFileSync(path.join(dir, "transcript.json"), JSON.stringify({ lines: [
   { i: 1, start: 65, end: 68, en: "Cells divide.", star: true },
 ] }));
 
-test("预设只有英文、含时间戳、档名标示（英文）", async () => {
+test("預設只有英文、含時間戳、檔名標示（英文）", async () => {
   const e = await exportSession(dir, "txt", {});
   assert.equal(e.filename, "BIO - Week 1（英文）.txt");
   assert.match(e.data, /\[00:01\] Hello class\./);
   assert.match(e.data, /\[01:05\] ★ Cells divide\./);
   assert.doesNotMatch(e.data, /大家好/);
 });
-test("只有中文：缺的句子标示未翻译", async () => {
+test("只有中文：缺的句子標示未翻譯", async () => {
   const e = await exportSession(dir, "md", { lang: "zh", timestamps: false });
   assert.match(e.data, /^大家好。$/m);
   assert.ok(e.data.includes(MISSING_ZH)); assert.doesNotMatch(e.data, /Hello|\[00/);
   assert.equal(e.missingZh, 1);
 });
-test("中英对照 + 只导出重点", async () => {
+test("中英對照 + 只匯出重點", async () => {
   const e = await exportSession(dir, "srt", { lang: "both", starredOnly: true });
-  assert.equal(e.filename, "BIO - Week 1（中英对照·重点）.srt");
+  assert.equal(e.filename, "BIO - Week 1（中英對照·重點）.srt");
   assert.equal(e.data, `1\n00:01:05,000 --> 00:01:08,000\nCells divide.\n${MISSING_ZH}\n`);
 });
-test("VTT 英文、PDF 列印页", async () => {
+test("VTT 英文、PDF 列印頁", async () => {
   assert.equal((await exportSession(dir, "vtt", { lang: "en" })).data, "WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHello class.\n\n00:01:05.000 --> 00:01:08.000\nCells divide.\n");
   const h = await exportSession(dir, "pdf", { lang: "both" });
   assert.match(h.mime, /text\/html/); assert.match(h.data, /print\(\)/); assert.match(h.data, /大家好/);
 });
-test("旧格式相容：bilingual-md 与无 opts 的 srt", async () => {
+test("舊格式相容：bilingual-md 與無 opts 的 srt", async () => {
   const b = await exportSession(dir, "bilingual-md");
   assert.equal(b.filename, "BIO - Week 1.zh-en.md"); assert.match(b.data, /> 大家好。/);
   assert.match((await exportSession(dir, "srt")).data, /Hello class\.\n大家好。/);

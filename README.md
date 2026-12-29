@@ -1,13 +1,13 @@
-# 课堂逐字稿（本机即时转写）
+# 課堂逐字稿（本機即時轉寫）
 
-上课时边听边转：英文逐字稿即时出现（实测中位延迟约 0.2 秒，在本机 whisper.cpp 执行），每句确认后由服务器送去翻译成台湾繁体中文（与转写并行，不会拖慢英文）。翻译引擎可选：OpenAI `gpt-6-luna`（预设）、本地免费的 Hunyuan-MT-7B（llama.cpp）、或 Claude `claude-haiku-5-5`。
+上課時邊聽邊轉：英文逐字稿即時出現（實測中位延遲約 0.2 秒，在本機 whisper.cpp 執行），每句確認後由伺服器送去翻譯成臺灣繁體中文（與轉寫並行，不會拖慢英文）。翻譯引擎可選：OpenAI `gpt-6-luna`（預設）、本地免費的 Hunyuan-MT-7B（llama.cpp）、或 Claude `claude-haiku-5-5`。
 
 ## 需求
 - macOS（Apple Silicon）、Chrome
-- `brew install whisper-cpp ffmpeg node`（本地翻译另需 `brew install llama.cpp`）
-- 模型：`models/ggml-large-v3-turbo.bin`（约 1.6 GB）
+- `brew install whisper-cpp ffmpeg node`（本地翻譯另需 `brew install llama.cpp`）
+- 模型：`models/ggml-large-v3-turbo.bin`（約 1.6 GB）
   ```
-- 本地翻译模型（选用）：`models/Hunyuan-MT-7B.Q4_K_M.gguf`（约 4.6 GB，执行时约占 5 GB 记忆体，只在选用时启动）
+- 本地翻譯模型（選用）：`models/Hunyuan-MT-7B.Q4_K_M.gguf`（約 4.6 GB，執行時約佔 5 GB 記憶體，只在選用時啟動）
   curl -L -o models/ggml-large-v3-turbo.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin
   ```
 
@@ -16,40 +16,40 @@
 npm install
 npm start
 ```
-用 Chrome 打开 http://localhost:5317 → 「● 即时录音转写」→ 选课程、标题 → 开始录音。
-第一次会要求麦克风权限。
+用 Chrome 開啟 http://localhost:5317 → 「● 即時錄音轉寫」→ 選課程、標題 → 開始錄音。
+第一次會要求麥克風許可權。
 
-### 中文翻译设定（首页「⚙ 设定」）
-- 选翻译引擎、模型名称、填 API key（只显示「已设定」，不会回传网页）。存在 `~/.config/lecture-transcriber/config.json`（权限 600，不在 repo 里）；也接受环境变数 `OPENAI_API_KEY` / `ANTHROPIC_API_KEY`。
-- 没填 OpenAI key 时，会自动沿用 FastTranslate Chrome 扩展里存的 OpenAI key（只读取 Chrome 的扩展储存档，不会显示完整 key）。
-- 录音页工具列也有下拉选单可即时切换引擎（下一句起生效），每句中文后面的灰色小字是该句翻译耗时（ms），方便比较。
-- 每句英文确认后立刻送翻译（附前 2 句当上下文）；离线或 API 错误会留在队列里退避重试，不会丢句子。没翻到的句子打开详情页时会自动补翻（`POST /api/sessions/:id/translate`）。
-- 没有任何 key 时：英文照常，录音页会提示去「⚙ 设定」。
+### 中文翻譯設定（首頁「⚙ 設定」）
+- 選翻譯引擎、模型名稱、填 API key（只顯示「已設定」，不會回傳網頁）。存在 `~/.config/lecture-transcriber/config.json`（許可權 600，不在 repo 裡）；也接受環境變數 `OPENAI_API_KEY` / `ANTHROPIC_API_KEY`。
+- 沒填 OpenAI key 時，會自動沿用 FastTranslate Chrome 擴充套件裡存的 OpenAI key（只讀取 Chrome 的擴充套件儲存檔，不會顯示完整 key）。
+- 錄音頁工具列也有下拉選單可即時切換引擎（下一句起生效），每句中文後面的灰色小字是該句翻譯耗時（ms），方便比較。
+- 每句英文確認後立刻送翻譯（附前 2 句當上下文）；離線或 API 錯誤會留在佇列裡退避重試，不會丟句子。沒翻到的句子開啟詳情頁時會自動補翻（`POST /api/sessions/:id/translate`）。
+- 沒有任何 key 時：英文照常，錄音頁會提示去「⚙ 設定」。
 
-- 录音页：⭐ 标记重点（或按 S）、A-/A+ 字体、中文开关；往上捲动会暂停自动捲动。
-- 结束后进入详情页：点任一句跳到该处播放、播放时高亮目前句子。
-- 档案存在 `~/Lectures/<课程>/<日期 时间 标题>/`（transcript.md、bilingual.md、audio.m4a…）。
-- 「精修」预设关闭：结束录音后状态直接是「完成」。需要时在详情页按「🔁 精修（较准，约 2–3 分钟）」，服务器用 `whisper-cli`（large-v3-turbo + Silero VAD）把整段 audio.m4a 重新转写，句子切得更准、错字更少；星号保留，英文有变的句子会自动重新翻译。原本的即时版存成 `transcript.live.json`。录音中不会开始精修（避免抢 GPU）。想每堂课自动精修：在「⚙ 设定」勾选（config `autoRefine: true`）。
-- 详情页「⬇ 导出」：txt / md / 中英对照 md / srt / vtt。
-- 首页搜索框同时搜逐字稿内容（中英文），点结果直接跳到该句。
-- AI 笔记：`cd ~/Lectures && claude`，输入 `/lecture-notes` → 产生 notes.md，详情页右侧会显示。
+- 錄音頁：⭐ 標記重點（或按 S）、A-/A+ 字型、中文開關；往上捲動會暫停自動捲動。
+- 結束後進入詳情頁：點任一句跳到該處播放、播放時高亮目前句子。
+- 檔案存在 `~/Lectures/<課程>/<日期 時間 標題>/`（transcript.md、bilingual.md、audio.m4a…）。
+- 「精修」預設關閉：結束錄音後狀態直接是「完成」。需要時在詳情頁按「🔁 精修（較準，約 2–3 分鐘）」，伺服器用 `whisper-cli`（large-v3-turbo + Silero VAD）把整段 audio.m4a 重新轉寫，句子切得更準、錯字更少；星號保留，英文有變的句子會自動重新翻譯。原本的即時版存成 `transcript.live.json`。錄音中不會開始精修（避免搶 GPU）。想每堂課自動精修：在「⚙ 設定」勾選（config `autoRefine: true`）。
+- 詳情頁「⬇ 匯出」：txt / md / 中英對照 md / srt / vtt。
+- 首頁搜尋框同時搜逐字稿內容（中英文），點結果直接跳到該句。
+- AI 筆記：`cd ~/Lectures && claude`，輸入 `/lecture-notes` → 產生 notes.md，詳情頁右側會顯示。
 
-## 运作方式
-- `server.js` 启动 `whisper-server`（模型常驻 GPU），浏览器把 16 kHz PCM 每 100 ms 经 WebSocket 送来。
-- 每 ~0.1 秒把「尚未确认」的音频（≤ 约 10 秒）重转一次；连续两次结果相同的前缀才确认（LocalAgreement-2），其余显示为灰色暂定字。
-- 加速关键：`audio_ctx` 依音长缩短 encoder（不补满 30 秒）、`-nlp` 关掉语言机率、不带 prompt（会诱发重复幻觉）。每轮推理约 130–160 ms（M3 Max）。
+## 運作方式
+- `server.js` 啟動 `whisper-server`（模型常駐 GPU），瀏覽器把 16 kHz PCM 每 100 ms 經 WebSocket 送來。
+- 每 ~0.1 秒把「尚未確認」的音訊（≤ 約 10 秒）重轉一次；連續兩次結果相同的字首才確認（LocalAgreement-2），其餘顯示為灰色暫定字。
+- 加速關鍵：`audio_ctx` 依音長縮短 encoder（不補滿 30 秒）、`-nlp` 關掉語言機率、不帶 prompt（會誘發重複幻覺）。每輪推理約 130–160 ms（M3 Max）。
 
-## 延迟测试
+## 延遲測試
 ```
-npm start            # 另一个终端
+npm start            # 另一個終端
 say -o /tmp/t.aiff "..." && ffmpeg -i /tmp/t.aiff -ar 16000 -ac 1 /tmp/t.wav
 npm run bench -- /tmp/t.wav
 ```
-会以真实速度串流音档，输出每个字「说完 → 第一次出现在画面」的延迟、推理时间、与离线整段转写的差异。
+會以真實速度串流音檔，輸出每個字「說完 → 第一次出現在畫面」的延遲、推理時間、與離線整段轉寫的差異。
 
-环境变数：`PORT`（预设 5317，whisper 用 PORT+1）、`LECTURES_DIR`、`WHISPER_MODEL`、`WHISPER_THREADS`、`MAX_WIN`、`STEP_MS`、`DEBUG_STEP=1`、`TRANSLATE_MOCK=1`（假翻译，300 ms 后回「【译】+原文」，测试用）、`LT_CONFIG_DIR`（设定档资料夹）、`LLAMA_ARGS`（额外传给 llama-server 的参数）。
+環境變數：`PORT`（預設 5317，whisper 用 PORT+1）、`LECTURES_DIR`、`WHISPER_MODEL`、`WHISPER_THREADS`、`MAX_WIN`、`STEP_MS`、`DEBUG_STEP=1`、`TRANSLATE_MOCK=1`（假翻譯，300 ms 後回「【譯】+原文」，測試用）、`LT_CONFIG_DIR`（設定檔資料夾）、`LLAMA_ARGS`（額外傳給 llama-server 的引數）。
 
-## 测试
+## 測試
 ```
-npm test     # 翻译模组单元测试（全部 mock，不会呼叫付费 API）
+npm test     # 翻譯模組單元測試（全部 mock，不會呼叫付費 API）
 ```

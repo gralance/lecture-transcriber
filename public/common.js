@@ -12,9 +12,9 @@ export const hms = (s) => {
   return (h ? h + ":" + String(m).padStart(2, "0") : String(m).padStart(2, "0")) + ":" + String(x).padStart(2, "0");
 };
 export const dateStr = (iso) => { const d = new Date(iso); return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
-export const STATUS = { recording: ["录音中", "rec"], done: ["完成", "done"], interrupted: ["已中断", "int"], queued: ["等待精修", "ref"], refining: ["精修中", "ref"] };
+export const STATUS = { recording: ["錄音中", "rec"], done: ["完成", "done"], interrupted: ["已中斷", "int"], queued: ["等待精修", "ref"], refining: ["精修中", "ref"] };
 
-// 极简 Markdown（笔记用）：标题、列表、粗体、行内代码、段落
+// 極簡 Markdown（筆記用）：標題、列表、粗體、行內程式碼、段落
 export function md(src) {
   const inline = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`(.+?)`/g, "<code>$1</code>");
   let out = "", list = false;
@@ -29,9 +29,9 @@ export function md(src) {
   return out + (list ? "</ul>" : "");
 }
 
-// ---------- 麦克风：只允许 MacBook 内建麦克风（不用蓝牙 / 虚拟装置 / 系统预设） ----------
-export const BUILTIN_MIC = /MacBook|Built-in|内建|內建/i;
-/** 找内建麦克风；没有权限时先要一次权限才有名称。找不到回传 null */
+// ---------- 麥克風：只允許 MacBook 內建麥克風（不用藍牙 / 虛擬裝置 / 系統預設） ----------
+export const BUILTIN_MIC = /MacBook|Built-in|內建|內建/i;
+/** 找內建麥克風；沒有許可權時先要一次許可權才有名稱。找不到回傳 null */
 export async function findBuiltinMic() {
   const pick = (devs) => devs.find((d) => d.kind === "audioinput" && d.deviceId !== "default" && d.deviceId !== "communications" && BUILTIN_MIC.test(d.label));
   let devs = await navigator.mediaDevices.enumerateDevices();

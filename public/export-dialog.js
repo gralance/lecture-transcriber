@@ -1,4 +1,4 @@
-// 导出对话框（详情页与首页共用）。第一次预设：只有英文；之后记住上次选择。
+// 匯出對話方塊（詳情頁與首頁共用）。第一次預設：只有英文；之後記住上次選擇。
 const KEY = "exportPrefs";
 const DEF = { lang: "en", format: "txt", ts: true, starred: false };
 let el;
@@ -6,20 +6,20 @@ function build() {
   el = document.createElement("div");
   el.className = "mask"; el.id = "expMask";
   el.innerHTML = `<form class="modal" id="expForm">
-    <h2>⬇ 导出逐字稿</h2>
-    <div class="field"><label>内容</label>
+    <h2>⬇ 匯出逐字稿</h2>
+    <div class="field"><label>內容</label>
       <label class="check"><input type="radio" name="lang" value="en"> 只有英文</label>
       <label class="check"><input type="radio" name="lang" value="zh"> 只有中文</label>
-      <label class="check"><input type="radio" name="lang" value="both"> 中英对照</label></div>
+      <label class="check"><input type="radio" name="lang" value="both"> 中英對照</label></div>
     <div class="field"><label>格式</label><select name="format">
-      <option value="txt">TXT 纯文字</option><option value="md">Markdown (.md)</option>
+      <option value="txt">TXT 純文字</option><option value="md">Markdown (.md)</option>
       <option value="srt">SRT 字幕</option><option value="vtt">VTT 字幕</option>
-      <option value="pdf">PDF（打开列印页 → 另存为 PDF）</option></select></div>
-    <div class="field"><label>选项</label>
-      <label class="check"><input type="checkbox" name="ts"> 包含时间戳</label>
-      <label class="check"><input type="checkbox" name="starred"> 只导出 ⭐ 重点句</label></div>
+      <option value="pdf">PDF（開啟列印頁 → 另存為 PDF）</option></select></div>
+    <div class="field"><label>選項</label>
+      <label class="check"><input type="checkbox" name="ts"> 包含時間戳</label>
+      <label class="check"><input type="checkbox" name="starred"> 只匯出 ⭐ 重點句</label></div>
     <div class="hint" id="expHint"></div>
-    <div class="act"><button type="button" id="expCancel">取消</button><button class="primary" id="expGo">导出</button></div>
+    <div class="act"><button type="button" id="expCancel">取消</button><button class="primary" id="expGo">匯出</button></div>
   </form>`;
   document.body.append(el);
   const f = el.querySelector("form");
@@ -34,7 +34,7 @@ function build() {
     const url = `/api/sessions/${el.dataset.id}/export?format=${p.format}&lang=${p.lang}&ts=${p.ts ? 1 : 0}&starred=${p.starred ? 1 : 0}`;
     if (p.format === "pdf") window.open(url, "_blank");
     else location.href = url;
-    el.querySelector("#expHint").textContent = p.lang !== "en" ? "没有中文的句子会先翻译（最多约 1 分钟），翻不了的会标示「（未翻译）」。" : "";
+    el.querySelector("#expHint").textContent = p.lang !== "en" ? "沒有中文的句子會先翻譯（最多約 1 分鐘），翻不了的會標示「（未翻譯）」。" : "";
     setTimeout(() => el.classList.remove("show"), p.lang !== "en" ? 1500 : 0);
   };
   f._sync = sync;

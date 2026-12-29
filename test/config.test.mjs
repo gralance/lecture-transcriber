@@ -1,4 +1,4 @@
-// 从假的 Chrome 设定资料夹读取 FastTranslate 扩展的 key（不碰真实 Chrome）
+// 從假的 Chrome 設定資料夾讀取 FastTranslate 擴充套件的 key（不碰真實 Chrome）
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { findExtensionKey } from "../lib/config.js";
 
-test("从 LevelDB 找出 FastTranslate 的 openaiKey（最新的优先）", () => {
+test("從 LevelDB 找出 FastTranslate 的 openaiKey（最新的優先）", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "chr-"));
   const ext = "/x/fast_translate/extension";
   const prof = path.join(root, "Profile 1");

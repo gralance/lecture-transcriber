@@ -18,7 +18,7 @@ button.ghost:hover { background: #eef0f3; }
 input, select { font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: #fff; color: var(--text); width: 100%; }
 input:focus, select:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
 
-/* ---------- 首页 ---------- */
+/* ---------- 首頁 ---------- */
 .app { display: flex; height: 100%; }
 .side { width: 220px; flex: none; background: var(--panel); border-right: 1px solid var(--line); padding: 18px 12px; display: flex; flex-direction: column; gap: 2px; overflow: auto; }
 .brand { font-weight: 700; font-size: 16px; padding: 4px 10px 18px; display: flex; align-items: center; gap: 8px; }
@@ -81,7 +81,7 @@ tr:hover .rowact { visibility: visible; }
 .modal .act { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
 
-/* ---------- 逐字稿（录音页 + 详情页） ---------- */
+/* ---------- 逐字稿（錄音頁 + 詳情頁） ---------- */
 .page { display: flex; flex-direction: column; height: 100%; }
 .bar { display: flex; align-items: center; gap: 12px; padding: 12px 24px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
 .bar .title { font-size: 16px; font-weight: 600; }
