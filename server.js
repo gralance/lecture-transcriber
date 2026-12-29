@@ -19,6 +19,7 @@ import { createTranslationJobs } from "./lib/translation-jobs.js";
 import { createRefineQueue } from "./lib/refine-queue.js";
 import { attachLiveSocket } from "./lib/live-socket.js";
 import { createRoutes } from "./lib/routes.js";
+import { createExtTranslate } from "./lib/ext-translate.js";
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const PORT = +process.env.PORT || 5317;
@@ -74,16 +75,22 @@ function createSession(ws, dir) {
 
 // ---------- 伺服器 ----------
 let liveSocket;
-const server = http.createServer(createRoutes({
+// FastTranslate 擴充功能的本地翻譯（POST /api/ext/translate；另一個 llama-server 在 PORT+3）
+const extTranslate = createExtTranslate({
+  port: PORT + 3, mainLlama: llama, mainModelFile: () => getConfig().localModel,
+  modelPath: (file) => path.resolve(DIR, "models", file),
+});
+const handleApi = createRoutes({
   store, live, translator, zhJobs, refineQueue, whisper,
   publicDir: path.join(DIR, "public"),
   closeLive: (id, s) => liveSocket.closeSession(id, s),
   onConfigSaved: () => { syncLocalModel(); translator.kick(); },
-}));
+});
+const server = http.createServer((req, res) => extTranslate.handle(req, res) || handleApi(req, res));
 liveSocket = attachLiveSocket(server, { store, live, createSession });
 
 // ---------- 結束：一併關掉 whisper-server / llama-server ----------
-const stopChildren = () => { whisper.stop(); llama.stop(); };
+const stopChildren = () => { whisper.stop(); llama.stop(); extTranslate.stop(); };
 process.on("SIGINT", () => process.exit(0));
 process.on("SIGTERM", () => process.exit(0));
 process.on("exit", stopChildren);
