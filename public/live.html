@@ -245,7 +245,7 @@ window.addEventListener("beforeunload", (e) => { if (recording) { e.preventDefau
   try { meta = await api(`/api/sessions/${id}`); } catch { $("#ovTitle").textContent = "找不到這堂課"; $("#ovGo").hidden = true; $("#ov").classList.add("show"); return; }
   if (meta.status === "done") return (location.href = "/session.html?id=" + id);
   document.title = `● ${meta.title} · 課堂逐字稿`;
-  $("#title").textContent = meta.title; $("#meta").textContent = meta.course;
+  $("#title").textContent = meta.title; $("#meta").innerHTML = `<span class="chip sm">${esc(meta.course)}</span>`;
   (meta.lines || []).forEach(addLine);
   const st = await api("/api/status").catch(() => ({}));
   zhOn = !!st.translate?.hasKey;

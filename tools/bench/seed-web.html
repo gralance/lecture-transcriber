@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"></head><body><pre id="out">seeding</pre>
+<script type="module">
+// 在 Web 版的 IndexedDB 灌入 N 堂假課堂（只給 tools/bench-list.mjs 的暫存 Chrome profile 用，不是使用者的瀏覽器）
+import { putSession, listSessions, searchLines } from "/web/js/db.js";
+const N = +(new URLSearchParams(location.search).get("n") || 10000);
+const COURSES = ["統計學", "線性代數", "PHYS 101", "經濟學原理", "CS 61A", "微積分"];
+const t0 = performance.now();
+const BATCH = 500;
+for (let i = 0; i < N; i += BATCH) {
+  await Promise.all(Array.from({ length: Math.min(BATCH, N - i) }, (_, k) => {
+    const n = i + k;
+    return putSession({ id: "b" + n, title: n % 97 ? `第 ${n % 52 + 1} 週 課程 ${n}` : `很長很長的課堂名稱，用來測試截斷與提示 Lecture ${n} on Thermodynamics and Statistical Mechanics`,
+      course: COURSES[n % COURSES.length], createdAt: new Date(2020, 0, 1 + (n * 7919) % 2500).toISOString(), status: n % 13 ? "done" : "interrupted",
+      duration: (n * 37) % 7200, lines: [{ i: 0, en: "Hello world " + n, zh: "你好世界", start: 0, end: 1 }], audioParts: [] });
+  }));
+}
+const seedMs = Math.round(performance.now() - t0);
+const l0 = performance.now(); const list = await listSessions(); const listMs = +(performance.now() - l0).toFixed(1);
+const q0 = performance.now(); await searchLines("no such words", 50); const fullTextScanMs = Math.round(performance.now() - q0);
+const result = JSON.stringify({ seeded: N, seedMs, listed: list.length, listSessionsMs: listMs, fullTextScanMs });
+document.getElementById("out").textContent = result;
+fetch("/tools/bench/result", { method: "POST", body: result });
+</script></body></html>

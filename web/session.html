@@ -129,7 +129,7 @@ $('#bFill').onclick = async () => {
   }
   document.title = S.title + ' · 課堂逐字稿';
   $('#title').textContent = S.title;
-  $('#meta').textContent = [S.course, dateStr(S.createdAt), hms(S.duration)].filter(Boolean).join(' · ');
+  $('#meta').innerHTML = (S.course ? `<span class="chip sm">${esc(S.course)}</span> ` : '') + [dateStr(S.createdAt), hms(S.duration)].join(' · ');
   render();
   if (!parts().length) $('#player').innerHTML = '<span class="hint">（沒有錄音檔）</span>';
   else await loadPart(0);

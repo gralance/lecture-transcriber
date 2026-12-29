@@ -142,7 +142,7 @@ async function translatePending() {
   if (S.status === "recording") return (location.href = "/live.html?id=" + id);
   document.title = S.title + " · 課堂逐字稿";
   $("#title").textContent = S.title;
-  $("#meta").textContent = `${S.course} · ${dateStr(S.createdAt)} · ${hms(S.duration)}`;
+  $("#meta").innerHTML = `<span class="chip sm">${esc(S.course)}</span> ${dateStr(S.createdAt)} · ${hms(S.duration)}`;
   render();
   if (S.hasAudio) $("#audio").src = `/api/sessions/${id}/audio`; else $("#player").innerHTML = `<span class="status">（沒有音檔）</span>`;
   showRefine();

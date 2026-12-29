@@ -12,12 +12,10 @@
     <div class="brand"><span class="dot">課</span>課堂逐字稿</div>
     <div class="nav" data-view="home">🏠 首頁</div>
     <div class="nav" data-view="all">📄 全部檔案 <span class="n" id="nAll"></span></div>
-    <h4>課程</h4>
-    <div id="courses"></div>
     <div class="nav" data-view="trash" style="margin-top:14px">🗑 垃圾桶</div>
     <div class="engine" id="engine"><i></i><span>轉寫引擎啟動中…</span></div>
   </aside>
-  <main class="main">
+  <main class="main home">
     <div class="top">
       <h1 id="viewTitle">首頁</h1>
       <input class="search" id="q" placeholder="🔍 搜尋名稱、課程或逐字稿內容">
@@ -25,12 +23,9 @@
       <button disabled title="即將推出">⬆ 匯入音檔（即將推出）</button>
       <button id="btnSet" title="翻譯服務與 API key">⚙ 設定</button>
     </div>
-    <div id="cards"></div>
+    <div class="tag-filter" id="tagFilter" aria-label="依課程標籤篩選"></div>
     <div class="hits" id="hits" hidden></div>
-    <table>
-      <thead><tr><th>名稱</th><th>課程</th><th>時長</th><th>日期</th><th>狀態</th><th></th></tr></thead>
-      <tbody id="rows"></tbody>
-    </table>
+    <div id="table" class="sessions-table" aria-label="課堂清單"></div>
     <div class="empty" id="empty" hidden>還沒有任何檔案。點右上角「即時錄音轉寫」開始第一堂課。</div>
   </main>
 </div>
@@ -38,12 +33,22 @@
 <div class="mask" id="mask">
   <form class="modal" id="form" autocomplete="off">
     <h2>即時錄音轉寫</h2>
-    <div class="field"><label>課程</label><input id="fCourse" list="courseList" placeholder="例如：統計學" required><datalist id="courseList"></datalist></div>
+    <div class="field"><label>課程標籤</label><div id="fCourse"></div></div>
     <div class="field"><label>標題</label><input id="fTitle" placeholder="例如：第 12 周 迴歸分析"></div>
     <div class="field"><label>麥克風</label><div id="fMic" class="check">麥克風：MacBook Pro 麥克風（只使用內建麥克風）</div></div>
     <div class="field"><label class="check"><input type="checkbox" id="fZh" checked> 顯示中文翻譯（繁體，伺服器端 AI 翻譯）</label></div>
     <div class="hint" id="fHint"></div>
     <div class="act"><button type="button" id="fCancel">取消</button><button class="primary" id="fGo">開始錄音</button></div>
+  </form>
+</div>
+
+<div class="mask" id="tagMask">
+  <form class="modal" id="tagForm" autocomplete="off">
+    <h2>變更課程標籤</h2>
+    <div class="sub" id="tagTitle"></div>
+    <div class="field"><div id="tagPick"></div></div>
+    <div class="hint" id="tagHint"></div>
+    <div class="act"><button type="button" id="tagCancel">取消</button><button class="primary">儲存</button></div>
   </form>
 </div>
 
@@ -65,7 +70,35 @@
 <script type="module">
 import { $, esc, api, hms, dateStr, STATUS, findBuiltinMic } from "/common.js";
 import { openExport } from "/export-dialog.js";
-let sessions = [], trash = [], view = "home";
+import { createVirtualTable } from "/virtual-table.js";
+import { createTagPicker, tagsByRecentUse } from "/tag-picker.js";
+let sessions = [], trash = [], view = "home", course = ""; // course = "" → 全部課程
+const HOME_RECENT_COUNT = 8;
+
+// ---------- 課堂表格（可排序、虛擬捲動） ----------
+function statusLabel(s) {
+  let [label] = STATUS[s.status] || [s.status || ""];
+  if (s.status === "refining" && s.refine) label += ` ${s.refine.pct}%`;
+  return label;
+}
+function actionButtons(s) {
+  return view === "trash"
+    ? `<button class="ghost" data-restore="${s.id}">還原</button><button class="ghost" data-del="${s.id}">永久刪除</button>`
+    : `<button class="ghost" data-retag="${s.id}" title="變更課程標籤">🏷</button><button class="ghost" data-exp="${s.id}" title="匯出逐字稿">⬇ 匯出</button><button class="ghost" data-del="${s.id}" title="移到垃圾桶">🗑</button>`;
+}
+const table = createVirtualTable($("#table"), {
+  storageKey: "sessionSort",
+  defaultSort: { key: "createdAt", order: "desc" },
+  rowAttrs: (s) => `data-id="${s.id}" data-st="${esc(s.status)}"`,
+  columns: [
+    { key: "title", label: "名稱", type: "text", width: "minmax(160px, 1fr)", className: "name", tooltip: (s) => s.title, render: (s) => esc(s.title) },
+    { key: "course", label: "課程", type: "text", width: "minmax(90px, 160px)", className: "c-course", tooltip: (s) => s.course, render: (s) => `<span class="chip sm">${esc(s.course)}</span>` },
+    { key: "duration", label: "時長", type: "number", width: "80px", align: "end", className: "c-dur", render: (s) => hms(s.duration) },
+    { key: "createdAt", label: "日期", type: "number", width: "130px", align: "end", className: "c-date", sortValue: (s) => Date.parse(s.createdAt), render: (s) => dateStr(s.createdAt) },
+    { key: "status", label: "狀態", type: "text", width: "100px", className: "c-st", sortValue: statusLabel, render: (s) => `<span class="tag ${(STATUS[s.status] || [])[1] || ""}">${esc(statusLabel(s))}</span>` },
+    { key: "actions", label: "", sortable: false, width: "170px", align: "end", className: "rowact", render: actionButtons },
+  ],
+});
 
 async function load() {
   sessions = await api("/api/sessions");
@@ -74,28 +107,29 @@ async function load() {
 }
 function courses() { const m = {}; for (const s of sessions) m[s.course] = (m[s.course] || 0) + 1; return m; }
 
-function render() {
-  const cs = courses();
-  $("#nAll").textContent = sessions.length || "";
-  $("#courses").innerHTML = Object.entries(cs).map(([c, n]) => `<div class="nav" data-view="c:${esc(c)}">📁 ${esc(c)} <span class="n">${n}</span></div>`).join("");
-  $("#courseList").innerHTML = Object.keys(cs).map((c) => `<option value="${esc(c)}">`).join("");
-  document.querySelectorAll(".nav").forEach((n) => n.classList.toggle("on", n.dataset.view === view));
-  const q = $("#q").value.trim().toLowerCase();
-  let list = view === "trash" ? trash : view.startsWith("c:") ? sessions.filter((s) => s.course === view.slice(2)) : sessions;
+/** 目前檢視（首頁 / 全部 / 某課程 / 垃圾桶）+ 名稱課程篩選後的課堂 */
+function visibleSessions(q) {
+  let list = view === "trash" ? trash : sessions;
+  if (course && view !== "trash") list = list.filter((s) => s.course === course);
   if (q) list = list.filter((s) => (s.title + " " + s.course).toLowerCase().includes(q));
-  if (view === "home" && !q) list = list.slice(0, 8);
-  $("#viewTitle").textContent = view === "home" ? "首頁" : view === "all" ? "全部檔案" : view === "trash" ? "垃圾桶" : view.slice(2);
-  // 首頁：最近課程卡片
-  $("#cards").innerHTML = view === "home" && Object.keys(cs).length
-    ? `<div class="cards">${Object.entries(cs).slice(0, 4).map(([c, n]) => `<div class="card" data-view="c:${esc(c)}"><span class="sub">課程</span><b>📁 ${esc(c)}</b><span class="sub">${n} 堂課</span></div>`).join("")}</div>` : "";
-  $("#rows").innerHTML = list.map((s) => {
-    let [st, cls] = STATUS[s.status] || [s.status, ""];
-    if (s.status === "refining" && s.refine) st += ` ${s.refine.pct}%`;
-    const act = view === "trash"
-      ? `<button class="ghost" data-restore="${s.id}">還原</button><button class="ghost" data-del="${s.id}">永久刪除</button>`
-      : `<button class="ghost" data-exp="${s.id}" title="匯出逐字稿">⬇ 匯出</button><button class="ghost" data-del="${s.id}" title="移到垃圾桶">🗑</button>`;
-    return `<tr data-id="${s.id}" data-st="${s.status}"><td class="name">${esc(s.title)}</td><td>${esc(s.course)}</td><td>${hms(s.duration)}</td><td>${dateStr(s.createdAt)}</td><td><span class="tag ${cls}">${st}</span></td><td class="rowact">${act}</td></tr>`;
-  }).join("");
+  if (view === "home" && !q && !course) list = list.slice(0, HOME_RECENT_COUNT); // sessions 已是新的在前
+  return list;
+}
+function renderTagFilter(counts) {
+  const chip = (tag, label, n) => `<button type="button" class="chip${tag === course ? " on" : ""}" data-course="${esc(tag)}">${label}${n ? ` <span class="n">${n}</span>` : ""}</button>`;
+  $("#tagFilter").hidden = view === "trash";
+  $("#tagFilter").innerHTML = chip("", "全部", sessions.length) + tagsByRecentUse(sessions).map((c) => chip(c, esc(c), counts[c])).join("");
+}
+function render() {
+  const counts = courses();
+  if (course && !counts[course]) course = "";
+  $("#nAll").textContent = sessions.length || "";
+  document.querySelectorAll(".nav").forEach((n) => n.classList.toggle("on", n.dataset.view === view));
+  renderTagFilter(counts);
+  const q = $("#q").value.trim().toLowerCase();
+  const list = visibleSessions(q);
+  $("#viewTitle").textContent = (view === "home" ? "首頁" : view === "all" ? "全部檔案" : "垃圾桶") + (course && view !== "trash" ? ` · ${course}` : "");
+  table.setRows(list);
   $("#empty").hidden = list.length > 0 || !!q;
   // 精修中：定時重新整理進度
   clearTimeout(render.t);
@@ -117,6 +151,10 @@ async function searchText() {
 
 document.addEventListener("click", async (e) => {
   const nav = e.target.closest("[data-view]");
+  const chip = e.target.closest("[data-course]");
+  if (chip) { course = chip.dataset.course; return render(); }
+  const tagBtn = e.target.closest("[data-retag]");
+  if (tagBtn) { e.stopPropagation(); return openTagDialog(tagBtn.dataset.retag); }
   if (nav) { view = nav.dataset.view; if (view === "trash") trash = await api("/api/trash"); return render(); }
   const del = e.target.closest("[data-del]");
   if (del) {
@@ -130,18 +168,45 @@ document.addEventListener("click", async (e) => {
   if (rs) { e.stopPropagation(); await api(`/api/sessions/${rs.dataset.restore}/restore`, { method: "POST" }); return load(); }
   const hit = e.target.closest("[data-href]");
   if (hit) return (location.href = hit.dataset.href);
-  const tr = e.target.closest("tr[data-id]");
+  const tr = e.target.closest(".vt-row[data-id]");
   if (tr && view !== "trash") location.href = (tr.dataset.st === "recording" ? "/live.html?id=" : "/session.html?id=") + tr.dataset.id;
 });
-$("#q").addEventListener("input", () => { render(); clearTimeout(searchText.t); searchText.t = setTimeout(searchText, 250); });
+// 名稱 / 課程篩選與全文搜尋都延遲執行：連續打字時不會每個字都重排 1 萬筆
+$("#q").addEventListener("input", () => {
+  clearTimeout(render.filterTimer); render.filterTimer = setTimeout(render, 120);
+  clearTimeout(searchText.t); searchText.t = setTimeout(searchText, 250);
+});
+
+// ---------- 變更課程標籤（資料夾會搬到新的課程資料夾） ----------
+let tagDialog = null;
+function openTagDialog(id) {
+  const s = sessions.find((x) => x.id === id);
+  if (!s) return;
+  $("#tagTitle").textContent = s.title;
+  $("#tagHint").textContent = "";
+  tagDialog = { id, picker: createTagPicker($("#tagPick"), { tags: tagsByRecentUse(sessions), selected: s.course }) };
+  $("#tagMask").classList.add("show");
+}
+$("#tagCancel").onclick = () => $("#tagMask").classList.remove("show");
+$("#tagForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const tag = tagDialog.picker.value;
+  if (!tag) return ($("#tagHint").textContent = "請選擇或建立一個標籤");
+  try {
+    await api(`/api/sessions/${tagDialog.id}`, { method: "PATCH", body: { course: tag } });
+    $("#tagMask").classList.remove("show");
+    load();
+  } catch (err) { $("#tagHint").textContent = "⚠ " + err.message; }
+};
 
 // ---------- 新錄音 ----------
+let newCoursePicker = null;
 $("#btnRec").onclick = async () => {
   $("#mask").classList.add("show");
-  $("#fCourse").value = localStorage.lastCourse || "";
+  newCoursePicker = createTagPicker($("#fCourse"), { tags: tagsByRecentUse(sessions), selected: localStorage.lastCourse || tagsByRecentUse(sessions)[0] || "" });
   $("#fTitle").value = "";
   $("#fZh").checked = localStorage.showZh !== "0";
-  setTimeout(() => ($("#fCourse").value ? $("#fTitle") : $("#fCourse")).focus(), 50);
+  setTimeout(() => $("#fTitle").focus(), 50);
   // 只使用 MacBook 內建麥克風
   try {
     const m = await findBuiltinMic();
@@ -152,7 +217,7 @@ $("#fCancel").onclick = () => $("#mask").classList.remove("show");
 $("#form").onsubmit = async (e) => {
   e.preventDefault();
   $("#fGo").disabled = true;
-  const course = $("#fCourse").value.trim(), title = $("#fTitle").value.trim(), zh = $("#fZh").checked;
+  const course = newCoursePicker.value || "未分類", title = $("#fTitle").value.trim(), zh = $("#fZh").checked;
   localStorage.lastCourse = course; localStorage.showZh = zh ? "1" : "0";
   const s = await api("/api/sessions", { method: "POST", body: { course, title } });
   location.href = `/live.html?id=${s.id}&autostart=1`;

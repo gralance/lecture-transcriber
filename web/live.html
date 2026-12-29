@@ -251,7 +251,7 @@ window.addEventListener('pagehide', () => { if (recording) save(true); });
   if (!S) { $('#ovTitle').textContent = '找不到這堂課'; $('#ovGo').hidden = true; return; }
   if (S.status === 'done') return (location.href = 'session.html?id=' + id);
   document.title = `● ${S.title} · 課堂逐字稿`;
-  $('#title').textContent = S.title; $('#meta').textContent = S.course || '';
+  $('#title').textContent = S.title; $('#meta').innerHTML = S.course ? `<span class="chip sm">${esc(S.course)}</span>` : '';
   S.lines.forEach((l) => addLine(l));
   for (const l of S.lines) if (!l.zh) tq.add(l, S.lines[l.i - 1]?.en || '');
   $('#iosWarn').hidden = !ios;

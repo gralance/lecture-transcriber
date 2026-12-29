@@ -42,3 +42,28 @@ test("垃圾桶：移入、列出、還原", async () => {
   assert.equal(fs.existsSync(dir), true);
   assert.equal((await store.readMeta(dir)).deletedAt, undefined);
 });
+
+test("listSessionMetas：快取 meta、寫入時更新、資料夾消失時移除", async () => {
+  const store = createSessionStore(tmpRoot());
+  const { dir } = await store.createSession({ course: "C", title: "A" });
+  await store.createSession({ course: "D", title: "B" }, new Date(2026, 0, 1));
+  assert.equal((await store.listSessionMetas()).length, 2);
+  await store.updateMeta(dir, (m) => { m.title = "A2"; });
+  assert.ok((await store.listSessionMetas()).some((x) => x.meta.title === "A2"));
+  await store.moveToTrash(dir);
+  assert.equal((await store.listSessionMetas()).length, 1);
+});
+
+test("moveToCourse：搬到新課程資料夾並更新 meta.course；同名時加後綴", async () => {
+  const store = createSessionStore(tmpRoot());
+  const at = new Date(2026, 0, 2, 9, 5);
+  const { dir: a } = await store.createSession({ course: "C", title: "T" }, at);
+  await store.createSession({ course: "D", title: "T" }, at);
+  const moved = await store.moveToCourse(a, "D");
+  assert.equal(path.basename(path.dirname(moved)), "D");
+  assert.equal(path.basename(moved), "2026-01-02 0905 T-2");
+  assert.equal((await store.readMeta(moved)).course, "D");
+  assert.ok(!fs.existsSync(a));
+  const metas = await store.listSessionMetas();
+  assert.deepEqual(metas.map((x) => x.meta.course).sort(), ["D", "D"]);
+});

@@ -126,3 +126,42 @@ tr:hover .rowact { visibility: visible; }
 .overlay { position: fixed; inset: 0; background: rgba(246, 247, 249, .92); display: none; place-items: center; z-index: 40; text-align: center; }
 .overlay.show { display: grid; }
 .overlay p { color: var(--sub); }
+
+/* ---------- 首頁：課程標籤 + 可排序、虛擬捲動的課堂表格（virtual-table.js、tag-picker.js） ---------- */
+.main.home { display: flex; flex-direction: column; }
+.chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--sub); font-size: 13px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+button.chip { cursor: pointer; }
+.chip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.chip .n { font-size: 11px; color: var(--muted); }
+.chip.sm { display: inline-block; padding: 1px 8px; font-size: 12px; line-height: 18px; background: #f1f3f5; border-color: transparent; vertical-align: middle; }
+.chip.add { border-style: dashed; }
+.tag-filter { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.tag-filter[hidden] { display: none; }
+.tag-filter .chip, .tag-picker .chip { min-height: 0; }
+@media (max-width: 820px) { .tag-filter { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; } .tag-filter .chip { flex: none; } }
+.tag-picker { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip-input { width: 160px; padding: 3px 10px; border-radius: 999px; font-size: 13px; }
+.sessions-table { flex: 1 0 320px; min-height: 320px; }
+.vt { --vt-row-h: 44px; position: relative; overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); outline: none; }
+.vt:focus-visible { box-shadow: 0 0 0 3px var(--accent-soft); }
+/* 標題列與每一列用同一個 grid-template-columns（--vt-cols），欄位永遠對齊 */
+.vt-head, .vt-row { display: grid; grid-template-columns: var(--vt-cols); column-gap: 12px; align-items: center; padding: 0 14px; min-width: 640px; }
+.vt-head { position: sticky; top: 0; z-index: 2; background: #fafbfc; border-bottom: 1px solid var(--line); }
+.vt-th { min-width: 0; padding: 10px 0; border: none; border-radius: 0; background: none; text-align: left; font-size: 12px; font-weight: 500; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+button.vt-th { cursor: pointer; }
+button.vt-th:hover { color: var(--text); }
+.vt-th[aria-sort="ascending"], .vt-th[aria-sort="descending"] { color: var(--accent); font-weight: 600; }
+.vt-row { height: var(--vt-row-h); box-sizing: border-box; border-bottom: 1px solid var(--line); cursor: pointer; }
+.vt-row.on { background: var(--accent-soft); }
+.vt-td { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vt-td.name { font-weight: 500; }
+.vt-end { text-align: right; justify-content: flex-end; font-variant-numeric: tabular-nums; }
+.vt-td.mob { display: none; }
+.vt-td.acts, .vt-td.rowact { display: flex; gap: 2px; justify-content: flex-end; }
+.vt-td.acts button, .vt-td.rowact button { padding: 4px 8px; }
+.vt-empty { padding: 40px 16px; text-align: center; color: var(--muted); }
+.vt-empty:empty { display: none; }
+@media (hover: hover) { .vt-row:hover { background: #f7f8fa; } }
+.vt-row .rowact { visibility: hidden; }
+.vt-row:hover .rowact, .vt-row.on .rowact { visibility: visible; }
+@media (hover: none) { .vt-row .rowact { visibility: visible; } }
