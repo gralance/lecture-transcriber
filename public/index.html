@@ -23,6 +23,7 @@
       <input class="search" id="q" placeholder="🔍 搜索名称、课程或逐字稿内容">
       <button class="primary" id="btnRec"><span class="rec-dot"></span>即时录音转写</button>
       <button disabled title="即将推出">⬆ 导入音档（即将推出）</button>
+      <button id="btnSet" title="翻译服务与 API key">⚙ 设定</button>
     </div>
     <div id="cards"></div>
     <div class="hits" id="hits" hidden></div>
@@ -40,14 +41,27 @@
     <div class="field"><label>课程</label><input id="fCourse" list="courseList" placeholder="例如：统计学" required><datalist id="courseList"></datalist></div>
     <div class="field"><label>标题</label><input id="fTitle" placeholder="例如：第 12 周 回归分析"></div>
     <div class="field"><label>麦克风</label><select id="fMic"><option value="">系统默认</option></select></div>
-    <div class="field"><label class="check"><input type="checkbox" id="fZh" checked> 显示中文翻译（繁体，Chrome 内建，本机离线）</label></div>
+    <div class="field"><label class="check"><input type="checkbox" id="fZh" checked> 显示中文翻译（繁体，服务器端 AI 翻译）</label></div>
     <div class="hint" id="fHint"></div>
     <div class="act"><button type="button" id="fCancel">取消</button><button class="primary" id="fGo">开始录音</button></div>
   </form>
 </div>
 
+<div class="mask" id="setMask">
+  <form class="modal" id="setForm" autocomplete="off">
+    <h2>⚙ 设定</h2>
+    <div class="field"><label>中文翻译服务</label><select id="sProv"><option value="openai">OpenAI</option><option value="local">Hunyuan-MT-7B（本地免费）</option><option value="claude">Claude（Anthropic）</option></select></div>
+    <div class="field"><label>模型</label><input id="sModel"></div>
+    <div class="field"><label>OpenAI API key <span class="sub" id="sOaState"></span></label><input type="password" id="sOaKey" placeholder="sk-…（留空 = 不变更）"></div>
+    <div class="field"><label>Anthropic API key <span class="sub" id="sAnState"></span></label><input type="password" id="sAnKey" placeholder="sk-ant-…（留空 = 不变更）"></div>
+    <div class="field"><label class="check"><input type="checkbox" id="sAuto"> 下课后自动精修（较准，但 100 分钟的课约需 2–3 分钟）</label></div>
+    <div class="hint">key 只存在本机 ~/.config/lecture-transcriber/config.json（权限 600），网页不会再显示。</div>
+    <div class="act"><button type="button" id="sCancel">取消</button><button class="primary" id="sSave">储存</button></div>
+  </form>
+</div>
+
 <script type="module">
-import { $, esc, api, hms, dateStr, STATUS, makeTranslator } from "/common.js";
+import { $, esc, api, hms, dateStr, STATUS } from "/common.js";
 let sessions = [], trash = [], view = "home";
 
 async function load() {
@@ -140,8 +154,6 @@ $("#form").onsubmit = async (e) => {
   $("#fGo").disabled = true;
   const course = $("#fCourse").value.trim(), title = $("#fTitle").value.trim(), zh = $("#fZh").checked;
   localStorage.lastCourse = course; localStorage.mic = $("#fMic").value; localStorage.showZh = zh ? "1" : "0";
-  // 在这次点击里先建立翻译器：语言包若需下载，必须由使用者手势触发；下载完成后录音页可直接使用
-  if (zh) { try { await Promise.race([makeTranslator((m) => ($("#fHint").textContent = m)), new Promise((r) => setTimeout(r, 1500))]); } catch {} }
   const s = await api("/api/sessions", { method: "POST", body: { course, title } });
   location.href = `/live.html?id=${s.id}&autostart=1`;
 };
@@ -150,10 +162,30 @@ async function engine() {
   try {
     const st = await api("/api/status");
     $("#engine").classList.toggle("ok", st.whisperReady);
-    $("#engine span").textContent = st.whisperReady ? "转写引擎就绪（本机）" : "转写引擎载入中…";
+    $("#engine span").textContent = (st.whisperReady ? "转写引擎就绪（本机）" : "转写引擎载入中…") + (st.translate?.hasKey ? "" : " · 中文翻译未设定 key");
     if (!st.whisperReady) setTimeout(engine, 1500);
   } catch { $("#engine span").textContent = "服务器未连线"; setTimeout(engine, 3000); }
 }
+// ---------- 设定 ----------
+let cfg = null;
+const DEF_MODEL = { openai: "gpt-6-luna", claude: "claude-haiku-5-5", local: "Hunyuan-MT-7B.Q4_K_M.gguf" };
+$("#btnSet").onclick = async () => {
+  cfg = await api("/api/config");
+  $("#sProv").value = cfg.provider; $("#sModel").value = cfg.model; $("#sModel").disabled = cfg.provider === "local";
+  $("#sOaKey").value = ""; $("#sAnKey").value = ""; $("#sAuto").checked = cfg.autoRefine;
+  $("#sOaState").textContent = cfg.openaiKeySource === "extension" ? `（使用 FastTranslate 扩展中的 OpenAI Key（sk-…${cfg.openaiKeyTail}）；填入可覆盖）` : cfg.openaiKeySource === "env" ? "（使用环境变数 OPENAI_API_KEY）" : cfg.hasOpenaiKey ? "（已设定）" : "（未设定）";
+  $("#sAnState").textContent = cfg.hasAnthropicKey ? "（已设定）" : "（未设定）";
+  $("#setMask").classList.add("show");
+};
+$("#sProv").onchange = () => { const p = $("#sProv").value; $("#sModel").value = (p === "claude" ? cfg.claudeModel : p === "local" ? cfg.localModel : cfg.openaiModel) || DEF_MODEL[p]; $("#sModel").disabled = p === "local"; };
+$("#sCancel").onclick = () => $("#setMask").classList.remove("show");
+$("#setForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const p = $("#sProv").value;
+  await api("/api/config", { method: "POST", body: { provider: p, ...(p === "local" ? {} : { [p === "claude" ? "claudeModel" : "openaiModel"]: $("#sModel").value }), openaiKey: $("#sOaKey").value, anthropicKey: $("#sAnKey").value, autoRefine: $("#sAuto").checked } });
+  $("#setMask").classList.remove("show"); engine();
+};
+
 engine(); load();
 </script>
 </body>

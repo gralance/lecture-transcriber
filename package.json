@@ -3,7 +3,15 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "课堂逐字稿：本地 whisper.cpp 即时转写 + 中文翻译",
-  "scripts": { "start": "node server.js", "bench": "node tools/bench.js" },
-  "dependencies": { "ws": "^8.18.0" }
+  "description": "课堂逐字稿：本地 whisper.cpp 即时转写 + LLM 中文翻译",
+  "scripts": {
+    "start": "node server.js",
+    "bench": "node tools/bench.js",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "opencc-js": "^1.4.2",
+    "ws": "^8.18.0"
+  }
 }

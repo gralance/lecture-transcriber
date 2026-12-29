@@ -14,6 +14,9 @@ import { WebSocketServer } from "ws";
 import { refineSession } from "./lib/refine.js";
 import { exportSession } from "./lib/export.js";
 import { searchAll } from "./lib/search.js";
+import { getConfig, saveConfig, publicConfig } from "./lib/config.js";
+import { createTranslator } from "./lib/translate.js";
+import { createLlama } from "./lib/llama.js";
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const PORT = +process.env.PORT || 5317;
@@ -37,7 +40,7 @@ function startWhisper() {
   p.on("exit", (c) => { clearInterval(poll); whisperReady = false; if (shuttingDown) return; console.error(`[whisper] 结束 (${c})，3 秒后重启`); setTimeout(startWhisper, 3000); });
 }
 let whisperProc, shuttingDown = false;
-const shutdown = () => { shuttingDown = true; try { whisperProc?.kill(); } catch {} process.exit(0); };
+const shutdown = () => { shuttingDown = true; try { whisperProc?.kill(); } catch {} process.exit(0); }; // exit 时也会关掉 llama-server
 process.on("SIGINT", shutdown); process.on("SIGTERM", shutdown);
 process.on("exit", () => { try { whisperProc?.kill(); } catch {} });
 async function warmup() { try { await whisper(new Int16Array(RATE)); } catch {} }
@@ -89,6 +92,48 @@ const ENDS = /[.?!]["')]?$/;
 const looped = (ws) => { const t = ws.map(key).join(" "); return /(\b.{6,}?\b)( \1){2,}/.test(t); };
 
 // ---------------- 边听边转（字级 LocalAgreement-2） ----------------
+// ---------------- 中文翻译（服务器端 LLM，与转写并行） ----------------
+const llama = createLlama({ port: PORT + 2, model: path.resolve(DIR, "models", getConfig().localModel) });
+const tr = createTranslator({ getConfig, ensureLocal: () => llama.ensure() });
+// 本地模型只在选用时执行；切走就关掉（释放约 5 GB 记忆体）
+function syncLocal() { if (getConfig().provider === "local" && !process.env.TRANSLATE_MOCK) llama.ensure().catch((e) => console.error("[llama]", e.message)); else llama.stop(); }
+process.on("exit", () => llama.stop());
+const fileLocks = new Map(); // dir -> Promise（同一档案的读改写依序进行）
+function withFile(dir, fn) { const p = (fileLocks.get(dir) || Promise.resolve()).then(fn, fn); fileLocks.set(dir, p.catch(() => {})); return p; }
+const exportT = new Map();
+function exportsSoon(dir) { clearTimeout(exportT.get(dir)); exportT.set(dir, setTimeout(() => { exportT.delete(dir); writeExports(dir).catch(() => {}); }, 2000)); }
+const sessByDir = new Map(); // dir -> LiveSession（录音中）
+// 把译文写回：录音中写记忆体（session 自己存档）；已结束则直接读改写 transcript.json
+async function applyZh(dir, i, en, zh, ms) {
+  const s = sessByDir.get(dir);
+  if (s) {
+    const l = s.lines[i];
+    if (l && l.en === en) { l.zh = zh; delete l.needsTranslate; s.send({ type: "zh", i, text: zh, ms, provider: getConfig().provider }); }
+    if (!s.closed) return s.saveSoon();
+  }
+  if (frozenDirs.has(dir)) return; // 精修中：之后会重新排入
+  await withFile(dir, async () => {
+    const f = path.join(dir, "transcript.json");
+    const t = JSON.parse(await fsp.readFile(f, "utf8"));
+    const l = t.lines?.[i];
+    if (!l || l.en !== en) return;
+    l.zh = zh; delete l.needsTranslate;
+    await fsp.writeFile(f + ".tmp", JSON.stringify(t, null, 1)); await fsp.rename(f + ".tmp", f);
+  });
+  exportsSoon(dir);
+}
+function queueZh(dir, lines, l) {
+  const ctx = lines.slice(Math.max(0, l.i - 2), l.i).map((x) => x?.en);
+  return tr.enqueue({ key: `${path.relative(ROOT, dir)}#${l.i}`, en: l.en, ctx, onDone: (zh, ms) => applyZh(dir, l.i, l.en, zh, ms) });
+}
+async function translateMissing(dir) {
+  const t = JSON.parse(await fsp.readFile(path.join(dir, "transcript.json"), "utf8").catch(() => '{"lines":[]}'));
+  let n = 0;
+  for (const l of t.lines || []) if (l.en && (!l.zh || l.needsTranslate) && queueZh(dir, t.lines, l)) n++;
+  return n;
+}
+const zhPending = (dir) => tr.pending(path.relative(ROOT, dir) + "#");
+
 // 每 ~0.1 秒把「还没确认的音频」整段重转一次：
 //   - 连续两轮结果的共同前缀 → 确认（committed），之后不再变
 //   - 其余 → partial（灰字，随时可能修正）
@@ -110,6 +155,8 @@ class LiveSession {
     try { this.samples = this.bufStart = Math.floor(fs.statSync(path.join(dir, "audio.pcm")).size / 2); } catch {}
     this.lastEnd = this.bufStart / RATE;
     this.closed = false;
+    sessByDir.set(dir, this);
+    for (const l of this.lines) if (!l.zh) queueZh(dir, this.lines, l); // 续录：补翻之前没翻到的
     this.loop();
   }
   push(int16) {
@@ -133,6 +180,7 @@ class LiveSession {
     const line = { i: this.lines.length, start: ws[0].start, end: ws.at(-1).end, en, zh: "" };
     this.lines.push(line);
     this.send({ type: "final", line });
+    queueZh(this.dir, this.lines, line); // 立刻送去翻译（不等待）
     this.save();
   }
   confirm(ws) {
@@ -190,10 +238,9 @@ class LiveSession {
     if (DEBUG_STEP) console.log(`[step] t=${end.toFixed(1)} win=${dur.toFixed(1)}s ${ms}ms +${k} :: ${this.partialText(rest)}`);
     this.send({ type: "partial", text: this.partialText(rest), ms });
   }
-  setZh(i, zh) { if (frozenDirs.has(this.dir)) return; if (this.lines[i]) { this.lines[i].zh = zh; this.saveSoon(); } }
   setStar(i, v) { if (frozenDirs.has(this.dir)) return; if (this.lines[i]) { this.lines[i].star = !!v; this.saveSoon(); } }
   saveSoon() { clearTimeout(this.st); this.st = setTimeout(() => this.save().then(() => this.done && writeExports(this.dir)), 1000); }
-  save() { return fsp.writeFile(path.join(this.dir, "transcript.json"), JSON.stringify({ lines: this.lines }, null, 1)); }
+  save() { const f = path.join(this.dir, "transcript.json"), data = JSON.stringify({ lines: this.lines }, null, 1); return withFile(this.dir, async () => { await fsp.writeFile(f + ".tmp", data); await fsp.rename(f + ".tmp", f); }); }
   async close() {
     if (this.closed) return; this.closed = true;
     try { await this.step(true); } catch {}
@@ -202,9 +249,10 @@ class LiveSession {
     await new Promise((r) => this.pcm.end(r));
     await this.save();
     await finalize(this.dir, this.samples / RATE);
-    this.done = true; // 之后仍可收 zh（结束后补翻的最后几句）
-    // 精修：等几秒让浏览器补翻的最后几句存进来，再排入队列
-    queueRefine(this.dir, 8000);
+    this.done = true;
+    if (sessByDir.get(this.dir) === this) sessByDir.delete(this.dir); // 之后的译文直接写档
+    // 精修预设关闭（设定 autoRefine: true 才会在下课后自动排入）
+    if (getConfig().autoRefine) queueRefine(this.dir, 8000);
   }
 }
 const DEBUG_STEP = !!process.env.DEBUG_STEP;
@@ -237,7 +285,6 @@ const frozenDirs = new Set();            // dir 列表
 const refineProg = new Map();  // dir -> {pct, phase}
 let refineBusy = false;
 async function queueRefine(dir, delay = 0) {
-  if (process.env.NO_REFINE) return;
   if (refineQ.includes(dir) || refineProg.has(dir)) return;
   if (!fs.existsSync(path.join(dir, "audio.m4a"))) return;
   try { const mt = await readMeta(dir); mt.status = "queued"; delete mt.refineError; await writeMeta(dir, mt); } catch { return; }
@@ -256,7 +303,10 @@ async function runRefine() {
     const r = await refineSession(dir, { onProgress: (pct, phase) => refineProg.set(dir, { pct, phase }) });
     await writeExports(dir);
     console.log(`[refine] ${path.relative(ROOT, dir)}：${r.lines.length} 句，${((Date.now() - t0) / 1000).toFixed(0)} 秒，需重翻 ${r.changed}`);
+    frozenDirs.delete(dir);
+    await translateMissing(dir);
   } catch (e) { console.error("[refine] 失败", path.relative(ROOT, dir), e.message); }
+  frozenDirs.delete(dir);
   refineProg.delete(dir);
   refineBusy = false;
   runRefine();
@@ -309,7 +359,11 @@ const body = (req) => new Promise((r) => { let s = ""; req.on("data", (c) => (s 
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, "http://x");
   try {
-    if (u.pathname === "/api/status") return json(res, 200, { whisperReady, root: ROOT });
+    if (u.pathname === "/api/status") return json(res, 200, { whisperReady, root: ROOT, translate: { ...publicConfig(), lastError: tr.lastError } });
+    if (u.pathname === "/api/config") {
+      if (req.method === "POST") { const c = saveConfig(await body(req)); syncLocal(); tr.kick(); return json(res, 200, publicConfig(c)); }
+      return json(res, 200, publicConfig());
+    }
     if (u.pathname === "/api/search") {
       const hits = await searchAll(ROOT, u.searchParams.get("q") || "", { limit: 100 });
       return json(res, 200, hits.map((h) => ({ ...h, id: idOf(path.join(ROOT, h.id)) })));
@@ -330,7 +384,7 @@ const server = http.createServer(async (req, res) => {
       await writeMeta(d, meta);
       return json(res, 200, { id: idOf(d), ...meta });
     }
-    const m = u.pathname.match(/^\/api\/sessions\/([\w-]+)(\/audio|\/restore|\/export|\/refine)?$/);
+    const m = u.pathname.match(/^\/api\/sessions\/([\w-]+)(\/audio|\/restore|\/export|\/refine|\/translate)?$/);
     if (m) {
       const d = dirOf(m[1]);
       if (m[2] === "/restore") {
@@ -344,6 +398,11 @@ const server = http.createServer(async (req, res) => {
         const ascii = e.filename.replace(/[^\x20-\x7e]/g, "_").replace(/"/g, "");
         res.writeHead(200, { "content-type": e.mime, "content-disposition": `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(e.filename)}` });
         return res.end(e.data);
+      }
+      if (m[2] === "/translate") {
+        if (req.method !== "POST") return json(res, 405, {});
+        const queued = await translateMissing(d);
+        return json(res, 200, { queued, pending: zhPending(d), ...publicConfig() });
       }
       if (m[2] === "/refine") {
         if (req.method !== "POST") return json(res, 405, {});
@@ -367,16 +426,20 @@ const server = http.createServer(async (req, res) => {
       if (req.method === "GET") {
         const tr = JSON.parse(await fsp.readFile(path.join(d, "transcript.json"), "utf8").catch(() => '{"lines":[]}'));
         const notes = await fsp.readFile(path.join(d, "notes.md"), "utf8").catch(() => "");
-        return json(res, 200, { id: m[1], ...(await readMeta(d)), lines: tr.lines, refined: tr.refined || null, refine: refineInfo(d), notes, hasAudio: fs.existsSync(path.join(d, "audio.m4a")), dir: d });
+        return json(res, 200, { id: m[1], ...(await readMeta(d)), lines: tr.lines, refined: tr.refined || null, refine: refineInfo(d), zhPending: zhPending(d), notes, hasAudio: fs.existsSync(path.join(d, "audio.m4a")), dir: d });
       }
       if (req.method === "PATCH") {
         const b = await body(req);
         if (b.lines) {
           if (refineProg.get(d)?.phase && refineProg.get(d).phase !== "queued") return json(res, 409, { error: "精修中，请稍后" });
           // 保留 transcript.json 其他栏位（如 refined）；写入用 tmp+rename 避免半个档案
+          // 译文由服务器在背景写入：浏览器送来的旧资料若 zh 是空的，保留档案里已有的译文
           const f = path.join(d, "transcript.json");
-          const old = JSON.parse(await fsp.readFile(f, "utf8").catch(() => "{}"));
-          await fsp.writeFile(f + ".tmp", JSON.stringify({ ...old, lines: b.lines }, null, 1)); await fsp.rename(f + ".tmp", f);
+          await withFile(d, async () => {
+            const old = JSON.parse(await fsp.readFile(f, "utf8").catch(() => "{}"));
+            const lines = b.lines.map((l) => { const o = old.lines?.[l.i]; return o && o.en === l.en && o.zh && !l.zh ? { ...l, zh: o.zh, needsTranslate: undefined } : l; });
+            await fsp.writeFile(f + ".tmp", JSON.stringify({ ...old, lines }, null, 1)); await fsp.rename(f + ".tmp", f);
+          });
           await writeExports(d);
         }
         if (b.title) { const mt = await readMeta(d); mt.title = b.title; await writeMeta(d, mt); await writeExports(d); }
@@ -421,11 +484,10 @@ wss.on("connection", async (ws, req) => {
   ws.on("message", async (data, isBinary) => {
     if (isBinary) return s.push(new Int16Array(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)));
     let m; try { m = JSON.parse(String(data)); } catch { return; }
-    if (m.type === "zh") s.setZh(m.i, String(m.text || ""));
-    else if (m.type === "star") s.setStar(m.i, m.value);
+    if (m.type === "star") s.setStar(m.i, m.value);
     else if (m.type === "stop") { await s.close(); live.delete(id); s.send({ type: "stopped" }); }
     else if (m.type === "ping") s.send({ type: "pong" });
   });
 });
 
-server.listen(PORT, "127.0.0.1", () => { console.log(`课堂逐字稿：http://localhost:${PORT}   （档案：${ROOT}）`); resumeRefines(); });
+server.listen(PORT, "127.0.0.1", () => { console.log(`课堂逐字稿：http://localhost:${PORT}   （档案：${ROOT}）`); resumeRefines(); syncLocal(); });

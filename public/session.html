@@ -16,7 +16,7 @@
     <button id="bStars" title="只显示标记重点的句子">⭐ 只看重点</button>
     <button id="bSmall">A-</button><button id="bBig">A+</button>
     <button id="bZh">中文：开</button>
-    <button id="bRefine" title="用较慢但较准的整段转写重新产生逐字稿（星号与可沿用的翻译会保留）">🔁 重新精修</button>
+    <button id="bRefine" title="用较慢但较准的整段转写重新产生逐字稿（星号与可沿用的翻译会保留）">🔁 精修（较准，约 2–3 分钟）</button>
     <button id="bCopy" title="复制资料夹路径，方便在 Claude Code 打开">📋 复制路径</button>
   </div>
   <div class="body">
@@ -34,7 +34,7 @@
   </div>
 </div>
 <script type="module">
-import { $, esc, api, hms, dateStr, md, makeTranslator } from "/common.js";
+import { $, esc, api, hms, dateStr, md } from "/common.js";
 const qs = new URLSearchParams(location.search), id = qs.get("id");
 let S, showZh = localStorage.showZh !== "0", fs = +localStorage.fs || 17, onlyStars = false, cur = -1;
 
@@ -115,32 +115,28 @@ async function poll() {
   showRefine(); translatePending();
 }
 
-// ---------- 精修后：内容有变的句子用 Chrome 内建翻译补中文 ----------
-let translating = false;
+// ---------- 没有中文的句子（录音时没翻完 / 精修后内容有变）：请服务器翻译 ----------
+let zhTimer = null;
 async function translatePending() {
-  if (translating || busy()) return;
-  const todo = S.lines.filter((l) => l.needsTranslate || !l.zh); // 也补上录音时没翻到的句子
-  if (!todo.length) return;
-  translating = true;
-  try {
-    const tr = await makeTranslator((m) => m && ($("#status").textContent = m));
-    if (!tr) return;
-    let n = 0, last = Date.now();
-    for (const l of todo) {
-      if (busy()) break;
-      try { l.zh = await tr.translate(l.en); delete l.needsTranslate; } catch { continue; }
-      const el = document.querySelector(`.ln[data-i="${l.i}"] .zh`); if (el) el.textContent = l.zh;
-      $("#status").textContent = `翻译中 ${++n}/${todo.length}`;
-      if (Date.now() - last > 5000) { last = Date.now(); await api(`/api/sessions/${id}`, { method: "PATCH", body: { lines: S.lines } }).catch(() => {}); }
+  if (busy() || zhTimer) return;
+  if (!S.lines.some((l) => l.en && (l.needsTranslate || !l.zh))) return;
+  const r = await api(`/api/sessions/${id}/translate`, { method: "POST" }).catch((e) => ({ error: e.message }));
+  if (r.error) { $("#status").textContent = "⚠ 翻译请求失败：" + r.error; return; }
+  if (!r.hasKey) { $("#status").textContent = "中文翻译未启用：请到首页「⚙ 设定」填入 API key"; return; }
+  const tick = async () => {
+    const st = await api(`/api/sessions/${id}`).catch(() => null);
+    if (st && !busy()) {
+      for (const nl of st.lines) {
+        const l = S.lines[nl.i];
+        if (l && l.en === nl.en && nl.zh && l.zh !== nl.zh) { l.zh = nl.zh; delete l.needsTranslate; const el = document.querySelector(`.ln[data-i="${l.i}"] .zh`); if (el) el.textContent = l.zh; }
+      }
+      const left = S.lines.filter((l) => l.en && !l.zh).length;
+      if (!st.zhPending || !left) { zhTimer = null; showRefine(); return; }
+      $("#status").textContent = `翻译中…（剩 ${left} 句）`;
     }
-    await api(`/api/sessions/${id}`, { method: "PATCH", body: { lines: S.lines } }).catch(() => {});
-    showRefine();
-  } catch (e) {
-    // 语言包要下载时需使用者手势：点一下页面再继续
-    $("#status").textContent = /gesture|activation/i.test(e.message) ? "中文翻译需要下载语言包：点一下页面任何地方即开始" : "中文翻译无法使用：" + e.message;
-    document.addEventListener("click", () => { translating = false; translatePending(); }, { once: true });
-    return;
-  } finally { if (translating) translating = false; }
+    zhTimer = setTimeout(tick, 1000);
+  };
+  zhTimer = setTimeout(tick, 500);
 }
 
 (async () => {

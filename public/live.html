@@ -16,6 +16,7 @@
     <div class="grow"></div>
     <button id="bStar" title="把最新一句标为重点（快捷键 S）">⭐ 标记重点</button>
     <button id="bSmall" title="字变小">A-</button><button id="bBig" title="字变大">A+</button>
+    <select id="selProv" title="中文翻译引擎（立即生效）" style="width:auto"></select>
     <button id="bZh">中文：开</button>
     <button class="danger" id="bStop">⏹ 结束</button>
   </div>
@@ -33,19 +34,20 @@
 </div></div>
 
 <script type="module">
-import { $, esc, api, hms, makeTranslator } from "/common.js";
+import { $, esc, api, hms } from "/common.js";
 const P = new URLSearchParams(location.search), id = P.get("id");
-let meta, ws, ctx, stream, node, translator = null, wakeLock = null;
+let meta, ws, ctx, stream, node, zhOn = true, wakeLock = null; // zhOn：服务器有设定翻译 key
 let lines = [], queue = [], recording = false, stopping = false, sentSec = 0, baseSec = 0, startedAt = 0;
 let showZh = localStorage.showZh !== "0", fs = +localStorage.fs || 17, follow = true;
 
-const status = (t, warn) => { $("#status").textContent = t || ""; $("#status").classList.toggle("warn", !!warn); };
+const NOKEY = "中文翻译未启用：请到首页「⚙ 设定」填入 API key（英文转写不受影响）";
+const status = (t, warn) => { if (!t && !zhOn) { t = NOKEY; warn = true; } $("#status").textContent = t || ""; $("#status").classList.toggle("warn", !!warn); };
 
 // ---------- 画面 ----------
 function lineEl(l) {
   const d = document.createElement("div");
   d.className = "ln" + (l.star ? " star" : ""); d.dataset.i = l.i;
-  d.innerHTML = `<div class="t">${hms(l.start)}</div><div class="c"><div class="en">${esc(l.en)}</div><div class="zh ${l.zh ? "" : "wait"}">${showZh && !l.zh && translator ? "翻译中…" : esc(l.zh || "")}</div></div><button class="ghost sbtn" title="标记重点">⭐</button>`;
+  d.innerHTML = `<div class="t">${hms(l.start)}</div><div class="c"><div class="en">${esc(l.en)}</div><div class="zh ${l.zh ? "" : "wait"}">${!l.zh && zhOn ? "翻译中…" : esc(l.zh || "")}</div></div><button class="ghost sbtn" title="标记重点">⭐</button>`;
   return d;
 }
 function addLine(l) {
@@ -54,7 +56,13 @@ function addLine(l) {
   const el = lineEl(l);
   old ? old.replaceWith(el) : $("#list").insertBefore(el, $("#partial"));
   scroll();
-  if (!l.zh) translate(l);
+}
+// 服务器翻好的中文（与转写并行，约 1 秒）
+function setZh(i, text, ms) {
+  if (lines[i]) lines[i].zh = text;
+  const el = document.querySelector(`.ln[data-i="${i}"] .zh`);
+  if (el) { el.textContent = text; el.classList.remove("wait"); if (ms) { const s = document.createElement("small"); s.className = "ms"; s.textContent = ` ${ms} ms`; s.style.cssText = "color:var(--muted,#999);font-size:11px;margin-left:6px"; el.append(s); } }
+  scroll();
 }
 function scroll() { if (follow) $("#tx").scrollTop = $("#tx").scrollHeight; }
 $("#tx").addEventListener("scroll", () => {
@@ -70,11 +78,7 @@ function applyView() {
 }
 $("#bSmall").onclick = () => { fs = Math.max(13, fs - 1); localStorage.fs = fs; applyView(); };
 $("#bBig").onclick = () => { fs = Math.min(30, fs + 2); localStorage.fs = fs; applyView(); };
-$("#bZh").onclick = async () => {
-  if (needGesture) { showZh = true; localStorage.showZh = "1"; applyView(); return ensureTranslator(); }
-  showZh = !showZh; localStorage.showZh = showZh ? "1" : "0"; applyView();
-  if (showZh && !translator) await ensureTranslator();
-};
+$("#bZh").onclick = () => { showZh = !showZh; localStorage.showZh = showZh ? "1" : "0"; applyView(); };
 function star(i) {
   const l = lines[i]; if (!l) return;
   l.star = !l.star; send({ type: "star", i, value: l.star });
@@ -84,41 +88,15 @@ $("#bStar").onclick = () => { const l = lines.findLast((x) => x); if (l) star(l.
 $("#list").addEventListener("click", (e) => { const b = e.target.closest(".sbtn"); if (b) star(+b.closest(".ln").dataset.i); });
 document.addEventListener("keydown", (e) => { if (e.key === "s" && !e.metaKey && !e.ctrlKey && e.target.tagName !== "INPUT") $("#bStar").click(); });
 
-// ---------- 翻译（逐句，依序） ----------
-let tChain = Promise.resolve(), tPending = 0, needGesture = false;
-let tBusy = null;
-async function ensureTranslator() {
-  if (translator) return translator;
-  if (tBusy) return tBusy;
-  tBusy = (async () => {
-  try { translator = await makeTranslator((m) => status(m)); needGesture = false; status(""); applyView(); }
-  catch (e) {
-    needGesture = /gesture/i.test(e.message);
-    status(needGesture ? "中文翻译需要下载语言包：点一下页面任何地方即开始下载" : "中文翻译无法使用：" + e.message, true);
-    if (needGesture) $("#bZh").textContent = "启用中文";
-  }
-  if (translator) lines.forEach((l) => { if (l && !l.zh) { const z = document.querySelector(`.ln[data-i="${l.i}"] .zh`); if (z) z.textContent = "翻译中…"; translate(l); } });
-  tBusy = null;
-  return translator;
-  })();
-  return tBusy;
+// ---------- 翻译引擎下拉选单（切换后下一句立即生效） ----------
+function fillProv(c) {
+  const opts = [["openai", "GPT-6 Luna（OpenAI）", c.hasOpenaiKey], ["local", "Hunyuan-MT-7B（本地免费）", true], ["claude", "Claude Haiku 5.5", c.hasAnthropicKey]];
+  $("#selProv").innerHTML = opts.filter(([v, , ok]) => ok || v === c.provider).map(([v, t]) => `<option value="${v}" ${v === c.provider ? "selected" : ""}>${t}</option>`).join("");
 }
-// 语言包下载必须由使用者操作触发：页面上任何一次点击或按键都顺便启动
-for (const ev of ["pointerdown", "keydown"]) document.addEventListener(ev, () => { if (showZh && !translator) ensureTranslator(); }, true);
-function translate(l) {
-  if (!showZh || !translator) return;
-  tPending++;
-  tChain = tChain.then(async () => {
-    try {
-      const zh = await translator.translate(l.en);
-      l.zh = zh; send({ type: "zh", i: l.i, text: zh });
-      const el = document.querySelector(`.ln[data-i="${l.i}"] .zh`);
-      if (el) { el.textContent = zh; el.classList.remove("wait"); }
-      scroll();
-    } catch {}
-    tPending--;
-  });
-}
+$("#selProv").onchange = async () => {
+  const c = await api("/api/config", { method: "POST", body: { provider: $("#selProv").value } }).catch((e) => (status("⚠ " + e.message, true), null));
+  if (c) { zhOn = c.hasKey; status(c.provider === "local" ? "本地模型启动中（首次约数秒）…" : ""); if (c.provider === "local") setTimeout(() => status(""), 6000); }
+};
 
 // ---------- WebSocket（断线自动重连，期间音频先排队） ----------
 function send(m) { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); }
@@ -130,6 +108,7 @@ function connect() {
     const m = JSON.parse(ev.data);
     if (m.type === "partial") { $("#pen").textContent = m.text; scroll(); }
     else if (m.type === "final") { $("#pen").textContent = ""; addLine(m.line); }
+    else if (m.type === "zh") setZh(m.i, m.text, m.ms);
     else if (m.type === "resume") { m.lines.forEach((l) => (!lines[l.i] || lines[l.i].en !== l.en) && addLine(l)); if (m.sec && !sentSec) baseSec = m.sec; }
     else if (m.type === "stopped") onStopped();
     else if (m.type === "error") status("⚠ " + m.message, true);
@@ -141,8 +120,6 @@ function connect() {
 async function start() {
   $("#ovGo").disabled = true;
   try {
-    // 翻译器：在使用者点击中建立（语言包需要下载时必须如此）
-    if (showZh) ensureTranslator();
     stream = await navigator.mediaDevices.getUserMedia({ audio: {
       deviceId: localStorage.mic ? { exact: localStorage.mic } : undefined,
       echoCancellation: false, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
@@ -183,10 +160,7 @@ $("#bStop").onclick = async () => {
 };
 async function onStopped() {
   stopped = true;
-  status("正在完成最后几句翻译…");
-  const t0 = Date.now();
-  while (tPending > 0 && Date.now() - t0 < 8000) await new Promise((r) => setTimeout(r, 150));
-  await new Promise((r) => setTimeout(r, 1500)); // 让服务器写入译文
+  // 最后几句的翻译由服务器在背景完成，详情页会自动补上，不用等
   location.href = "/session.html?id=" + id;
 }
 window.addEventListener("beforeunload", (e) => { if (recording) { e.preventDefault(); e.returnValue = ""; } });
@@ -200,7 +174,10 @@ window.addEventListener("beforeunload", (e) => { if (recording) { e.preventDefau
   $("#title").textContent = meta.title; $("#meta").textContent = meta.course;
   (meta.lines || []).forEach(addLine);
   const st = await api("/api/status").catch(() => ({}));
+  zhOn = !!st.translate?.hasKey;
+  fillProv(st.translate || {});
   if (!st.whisperReady) status("转写引擎载入中…（音频会先排队）", true);
+  else status("");
   connect();
   if (P.get("autostart")) { history.replaceState(null, "", "?id=" + id); await start(); }
   else { $("#ovTitle").textContent = meta.lines?.length ? "继续录音" : "准备开始"; $("#ov").classList.add("show"); }
