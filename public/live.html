@@ -86,17 +86,25 @@ document.addEventListener("keydown", (e) => { if (e.key === "s" && !e.metaKey &&
 
 // ---------- 翻译（逐句，依序） ----------
 let tChain = Promise.resolve(), tPending = 0, needGesture = false;
+let tBusy = null;
 async function ensureTranslator() {
   if (translator) return translator;
-  try { translator = await makeTranslator((m) => status(m)); needGesture = false; }
+  if (tBusy) return tBusy;
+  tBusy = (async () => {
+  try { translator = await makeTranslator((m) => status(m)); needGesture = false; status(""); applyView(); }
   catch (e) {
     needGesture = /gesture/i.test(e.message);
-    status(needGesture ? "中文翻译需要先下载语言包：请点右上「启用中文」" : "翻译未启用：" + e.message, true);
+    status(needGesture ? "中文翻译需要下载语言包：点一下页面任何地方即开始下载" : "中文翻译无法使用：" + e.message, true);
     if (needGesture) $("#bZh").textContent = "启用中文";
   }
   if (translator) lines.forEach((l) => { if (l && !l.zh) { const z = document.querySelector(`.ln[data-i="${l.i}"] .zh`); if (z) z.textContent = "翻译中…"; translate(l); } });
+  tBusy = null;
   return translator;
+  })();
+  return tBusy;
 }
+// 语言包下载必须由使用者操作触发：页面上任何一次点击或按键都顺便启动
+for (const ev of ["pointerdown", "keydown"]) document.addEventListener(ev, () => { if (showZh && !translator) ensureTranslator(); }, true);
 function translate(l) {
   if (!showZh || !translator) return;
   tPending++;
@@ -164,7 +172,6 @@ $("#ovGo").onclick = start;
 
 let stopped = false;
 $("#bStop").onclick = async () => {
-  if (!confirm("结束这堂课的录音？")) return;
   stopping = true; recording = false;
   $("#bStop").disabled = true; $("#bStop").textContent = "收尾中…";
   stream?.getTracks().forEach((t) => t.stop()); await ctx?.close().catch(() => {});

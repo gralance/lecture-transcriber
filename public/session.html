@@ -119,7 +119,7 @@ async function poll() {
 let translating = false;
 async function translatePending() {
   if (translating || busy()) return;
-  const todo = S.lines.filter((l) => l.needsTranslate);
+  const todo = S.lines.filter((l) => l.needsTranslate || !l.zh); // 也补上录音时没翻到的句子
   if (!todo.length) return;
   translating = true;
   try {
@@ -137,7 +137,7 @@ async function translatePending() {
     showRefine();
   } catch (e) {
     // 语言包要下载时需使用者手势：点一下页面再继续
-    $("#status").textContent = "点一下页面以开始翻译中文";
+    $("#status").textContent = /gesture|activation/i.test(e.message) ? "中文翻译需要下载语言包：点一下页面任何地方即开始" : "中文翻译无法使用：" + e.message;
     document.addEventListener("click", () => { translating = false; translatePending(); }, { once: true });
     return;
   } finally { if (translating) translating = false; }

@@ -29,17 +29,25 @@ export function md(src) {
   return out + (list ? "</ul>" : "");
 }
 
-// Chrome 内建翻译（en → zh-Hant）。需 Chrome 138+
+// Chrome 内建翻译（en → 繁体中文）。需 Chrome 138+
+// 先试 zh-Hant；不支持时改用 zh（简体）再经 OpenCC 转成台湾繁体
+let tw = null;
+async function toTW() { tw ??= import("/vendor/opencc-cn2t.js").then((m) => m.Converter({ from: "cn", to: "tw" })); return tw; }
 export async function makeTranslator(onStatus = () => {}) {
-  if (!("Translator" in self)) { onStatus("此浏览器不支持内建翻译（需 Chrome 138+）"); return null; }
-  const opts = { sourceLanguage: "en", targetLanguage: "zh-Hant" };
-  const av = await Translator.availability(opts);
-  if (av === "unavailable") { onStatus("翻译不可用（语言包不支持）"); return null; }
-  if (av !== "available") onStatus("正在下载中文翻译语言包…");
-  const t = await Translator.create({
-    ...opts,
-    monitor(m) { m.addEventListener("downloadprogress", (e) => onStatus(`下载翻译语言包 ${Math.round(e.loaded * 100)}%`)); },
-  });
-  onStatus("");
-  return t;
+  if (!("Translator" in self)) throw new Error("此浏览器不支持内建翻译，请更新 Chrome");
+  for (const target of ["zh-Hant", "zh"]) {
+    const opts = { sourceLanguage: "en", targetLanguage: target };
+    const av = await Translator.availability(opts);
+    if (av === "unavailable") continue;
+    if (av !== "available") onStatus("正在下载中文翻译语言包…（只需一次）");
+    const t = await Translator.create({
+      ...opts,
+      monitor(m) { m.addEventListener("downloadprogress", (e) => onStatus(`下载中文翻译语言包 ${Math.round(e.loaded * 100)}%`)); },
+    });
+    onStatus("");
+    if (target === "zh-Hant") return t;
+    const conv = await toTW();
+    return { translate: async (x) => conv(await t.translate(x)) };
+  }
+  throw new Error("Chrome 没有提供英文→中文的翻译语言包");
 }
