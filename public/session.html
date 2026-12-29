@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>课堂逐字稿</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="page">
+  <div class="bar">
+    <a href="/" class="ghost" title="回首页">←</a>
+    <div><div class="title" id="title" title="点一下改名" style="cursor:text">…</div><div class="meta" id="meta"></div></div>
+    <div class="grow"></div>
+    <span class="status" id="status"></span>
+    <button id="bStars" title="只显示标记重点的句子">⭐ 只看重点</button>
+    <button id="bSmall">A-</button><button id="bBig">A+</button>
+    <button id="bZh">中文：开</button>
+    <button id="bCopy" title="复制资料夹路径，方便在 Claude Code 打开">📋 复制路径</button>
+  </div>
+  <div class="body">
+    <div class="tx clickable" id="tx"><div class="tx-inner" id="list"></div></div>
+    <aside class="notes">
+      <h3 class="hd">✨ AI 笔记</h3>
+      <div class="md" id="notes"></div>
+    </aside>
+  </div>
+  <div class="player" id="player"><audio id="audio" controls preload="metadata"></audio>
+    <select id="rate" style="width:auto"><option>0.75</option><option selected>1</option><option>1.25</option><option>1.5</option><option>2</option></select>
+  </div>
+</div>
+<script type="module">
+import { $, esc, api, hms, dateStr, md } from "/common.js";
+const id = new URLSearchParams(location.search).get("id");
+let S, showZh = localStorage.showZh !== "0", fs = +localStorage.fs || 17, onlyStars = false, cur = -1;
+
+function render() {
+  const ls = onlyStars ? S.lines.filter((l) => l.star) : S.lines;
+  $("#list").innerHTML = ls.length ? ls.map((l) => `<div class="ln${l.star ? " star" : ""}" data-i="${l.i}" data-s="${l.start}">
+    <div class="t">${hms(l.start)}</div><div class="c"><div class="en">${esc(l.en)}</div><div class="zh">${esc(l.zh)}</div></div>
+    <button class="ghost sbtn" title="标记 / 取消重点">⭐</button></div>`).join("")
+    : `<div class="empty">${onlyStars ? "没有标记重点的句子" : "没有逐字稿内容"}</div>`;
+  cur = -1;
+}
+function applyView() {
+  $("#tx").style.setProperty("--fs", fs + "px");
+  $("#tx").classList.toggle("hide-zh", !showZh);
+  $("#bZh").textContent = "中文：" + (showZh ? "开" : "关");
+  $("#bStars").classList.toggle("primary", onlyStars);
+}
+$("#bSmall").onclick = () => { fs = Math.max(13, fs - 1); localStorage.fs = fs; applyView(); };
+$("#bBig").onclick = () => { fs = Math.min(30, fs + 2); localStorage.fs = fs; applyView(); };
+$("#bZh").onclick = () => { showZh = !showZh; localStorage.showZh = showZh ? "1" : "0"; applyView(); };
+$("#bStars").onclick = () => { onlyStars = !onlyStars; applyView(); render(); };
+$("#bCopy").onclick = async () => { await navigator.clipboard.writeText(S.dir); $("#status").textContent = "已复制：" + S.dir; };
+
+$("#list").addEventListener("click", async (e) => {
+  const ln = e.target.closest(".ln"); if (!ln) return;
+  if (e.target.closest(".sbtn")) {
+    const l = S.lines[+ln.dataset.i]; l.star = !l.star; ln.classList.toggle("star", l.star);
+    await api(`/api/sessions/${id}`, { method: "PATCH", body: { lines: S.lines } });
+    return;
+  }
+  if (!S.hasAudio) return;
+  $("#audio").currentTime = +ln.dataset.s; $("#audio").play();
+});
+// 播放时高亮目前那句
+$("#audio").addEventListener("timeupdate", () => {
+  const t = $("#audio").currentTime;
+  let k = -1; for (const l of S.lines) { if (l.start <= t + 0.05) k = l.i; else break; }
+  if (k === cur) return;
+  document.querySelector(".ln.cur")?.classList.remove("cur");
+  const el = document.querySelector(`.ln[data-i="${k}"]`);
+  if (el) { el.classList.add("cur"); if (!$("#audio").paused) el.scrollIntoView({ block: "center", behavior: "smooth" }); }
+  cur = k;
+});
+$("#rate").onchange = () => ($("#audio").playbackRate = +$("#rate").value);
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+  if (e.code === "Space") { e.preventDefault(); const a = $("#audio"); a.paused ? a.play() : a.pause(); }
+});
+$("#title").onclick = async () => {
+  const t = prompt("新名称", S.title); if (!t || t === S.title) return;
+  await api(`/api/sessions/${id}`, { method: "PATCH", body: { title: t } }); S.title = t; $("#title").textContent = t; document.title = t + " · 课堂逐字稿";
+};
+
+(async () => {
+  applyView();
+  try { S = await api(`/api/sessions/${id}`); } catch { $("#list").innerHTML = `<div class="empty">找不到这堂课</div>`; return; }
+  if (S.status === "recording") return (location.href = "/live.html?id=" + id);
+  document.title = S.title + " · 课堂逐字稿";
+  $("#title").textContent = S.title;
+  $("#meta").textContent = `${S.course} · ${dateStr(S.createdAt)} · ${hms(S.duration)}`;
+  render();
+  if (S.hasAudio) $("#audio").src = `/api/sessions/${id}/audio`; else $("#player").innerHTML = `<span class="status">（没有音档）</span>`;
+  $("#notes").innerHTML = S.notes ? md(S.notes)
+    : `<p style="color:var(--sub)">还没有笔记。</p><p>在终端机执行：</p><p><code>cd ~/Lectures &amp;&amp; claude</code></p><p>然后输入 <code>/lecture-notes</code>（预设处理最新一堂），就会在这堂课的资料夹产生 <code>notes.md</code>，重新整理本页即可看到。</p><p style="color:var(--muted);font-size:12px">资料夹：${esc(S.dir)}</p>`;
+})();
+</script>
+</body>
+</html>

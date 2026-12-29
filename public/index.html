@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>课堂逐字稿</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><span class="dot">课</span>课堂逐字稿</div>
+    <div class="nav" data-view="home">🏠 首页</div>
+    <div class="nav" data-view="all">📄 全部档案 <span class="n" id="nAll"></span></div>
+    <h4>课程</h4>
+    <div id="courses"></div>
+    <div class="nav" data-view="trash" style="margin-top:14px">🗑 垃圾桶</div>
+    <div class="engine" id="engine"><i></i><span>转写引擎启动中…</span></div>
+  </aside>
+  <main class="main">
+    <div class="top">
+      <h1 id="viewTitle">首页</h1>
+      <input class="search" id="q" placeholder="🔍 搜索名称或课程">
+      <button class="primary" id="btnRec"><span class="rec-dot"></span>即时录音转写</button>
+      <button disabled title="即将推出">⬆ 导入音档（即将推出）</button>
+    </div>
+    <div id="cards"></div>
+    <table>
+      <thead><tr><th>名称</th><th>课程</th><th>时长</th><th>日期</th><th>状态</th><th></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="empty" id="empty" hidden>还没有任何档案。点右上角「即时录音转写」开始第一堂课。</div>
+  </main>
+</div>
+
+<div class="mask" id="mask">
+  <form class="modal" id="form" autocomplete="off">
+    <h2>即时录音转写</h2>
+    <div class="field"><label>课程</label><input id="fCourse" list="courseList" placeholder="例如：统计学" required><datalist id="courseList"></datalist></div>
+    <div class="field"><label>标题</label><input id="fTitle" placeholder="例如：第 12 周 回归分析"></div>
+    <div class="field"><label>麦克风</label><select id="fMic"><option value="">系统默认</option></select></div>
+    <div class="field"><label class="check"><input type="checkbox" id="fZh" checked> 显示中文翻译（繁体，Chrome 内建，本机离线）</label></div>
+    <div class="hint" id="fHint"></div>
+    <div class="act"><button type="button" id="fCancel">取消</button><button class="primary" id="fGo">开始录音</button></div>
+  </form>
+</div>
+
+<script type="module">
+import { $, esc, api, hms, dateStr, STATUS, makeTranslator } from "/common.js";
+let sessions = [], trash = [], view = "home";
+
+async function load() {
+  sessions = await api("/api/sessions");
+  if (view === "trash") trash = await api("/api/trash");
+  render();
+}
+function courses() { const m = {}; for (const s of sessions) m[s.course] = (m[s.course] || 0) + 1; return m; }
+
+function render() {
+  const cs = courses();
+  $("#nAll").textContent = sessions.length || "";
+  $("#courses").innerHTML = Object.entries(cs).map(([c, n]) => `<div class="nav" data-view="c:${esc(c)}">📁 ${esc(c)} <span class="n">${n}</span></div>`).join("");
+  $("#courseList").innerHTML = Object.keys(cs).map((c) => `<option value="${esc(c)}">`).join("");
+  document.querySelectorAll(".nav").forEach((n) => n.classList.toggle("on", n.dataset.view === view));
+  const q = $("#q").value.trim().toLowerCase();
+  let list = view === "trash" ? trash : view.startsWith("c:") ? sessions.filter((s) => s.course === view.slice(2)) : sessions;
+  if (q) list = list.filter((s) => (s.title + " " + s.course).toLowerCase().includes(q));
+  if (view === "home" && !q) list = list.slice(0, 8);
+  $("#viewTitle").textContent = view === "home" ? "首页" : view === "all" ? "全部档案" : view === "trash" ? "垃圾桶" : view.slice(2);
+  // 首页：最近课程卡片
+  $("#cards").innerHTML = view === "home" && Object.keys(cs).length
+    ? `<div class="cards">${Object.entries(cs).slice(0, 4).map(([c, n]) => `<div class="card" data-view="c:${esc(c)}"><span class="sub">课程</span><b>📁 ${esc(c)}</b><span class="sub">${n} 堂课</span></div>`).join("")}</div>` : "";
+  $("#rows").innerHTML = list.map((s) => {
+    const [st, cls] = STATUS[s.status] || [s.status, ""];
+    const act = view === "trash"
+      ? `<button class="ghost" data-restore="${s.id}">还原</button><button class="ghost" data-del="${s.id}">永久删除</button>`
+      : `<button class="ghost" data-del="${s.id}" title="移到垃圾桶">🗑</button>`;
+    return `<tr data-id="${s.id}" data-st="${s.status}"><td class="name">${esc(s.title)}</td><td>${esc(s.course)}</td><td>${hms(s.duration)}</td><td>${dateStr(s.createdAt)}</td><td><span class="tag ${cls}">${st}</span></td><td class="rowact">${act}</td></tr>`;
+  }).join("");
+  $("#empty").hidden = list.length > 0;
+}
+
+document.addEventListener("click", async (e) => {
+  const nav = e.target.closest("[data-view]");
+  if (nav) { view = nav.dataset.view; if (view === "trash") trash = await api("/api/trash"); return render(); }
+  const del = e.target.closest("[data-del]");
+  if (del) {
+    e.stopPropagation();
+    if (view === "trash" && !confirm("永久删除这堂课（含音档）？无法复原。")) return;
+    await api(`/api/sessions/${del.dataset.del}`, { method: "DELETE" }); return load();
+  }
+  const rs = e.target.closest("[data-restore]");
+  if (rs) { e.stopPropagation(); await api(`/api/sessions/${rs.dataset.restore}/restore`, { method: "POST" }); return load(); }
+  const tr = e.target.closest("tr[data-id]");
+  if (tr && view !== "trash") location.href = (tr.dataset.st === "recording" ? "/live.html?id=" : "/session.html?id=") + tr.dataset.id;
+});
+$("#q").addEventListener("input", render);
+
+// ---------- 新录音 ----------
+$("#btnRec").onclick = async () => {
+  $("#mask").classList.add("show");
+  $("#fCourse").value = localStorage.lastCourse || "";
+  $("#fTitle").value = "";
+  $("#fZh").checked = localStorage.showZh !== "0";
+  setTimeout(() => ($("#fCourse").value ? $("#fTitle") : $("#fCourse")).focus(), 50);
+  // 列出麦克风（先要一次权限才拿得到名称）
+  try {
+    let devs = await navigator.mediaDevices.enumerateDevices();
+    if (!devs.some((d) => d.kind === "audioinput" && d.label)) {
+      (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((t) => t.stop());
+      devs = await navigator.mediaDevices.enumerateDevices();
+    }
+    $("#fMic").innerHTML = `<option value="">系统默认</option>` + devs.filter((d) => d.kind === "audioinput" && d.deviceId !== "default")
+      .map((d) => `<option value="${esc(d.deviceId)}" ${d.deviceId === localStorage.mic ? "selected" : ""}>${esc(d.label || "麦克风")}</option>`).join("");
+  } catch { $("#fHint").textContent = "⚠ 没有麦克风权限：请在网址列左侧允许麦克风。"; }
+};
+$("#fCancel").onclick = () => $("#mask").classList.remove("show");
+$("#form").onsubmit = async (e) => {
+  e.preventDefault();
+  $("#fGo").disabled = true;
+  const course = $("#fCourse").value.trim(), title = $("#fTitle").value.trim(), zh = $("#fZh").checked;
+  localStorage.lastCourse = course; localStorage.mic = $("#fMic").value; localStorage.showZh = zh ? "1" : "0";
+  // 在这次点击里先建立翻译器：语言包若需下载，必须由使用者手势触发；下载完成后录音页可直接使用
+  if (zh) { try { await Promise.race([makeTranslator((m) => ($("#fHint").textContent = m)), new Promise((r) => setTimeout(r, 1500))]); } catch {} }
+  const s = await api("/api/sessions", { method: "POST", body: { course, title } });
+  location.href = `/live.html?id=${s.id}&autostart=1`;
+};
+
+async function engine() {
+  try {
+    const st = await api("/api/status");
+    $("#engine").classList.toggle("ok", st.whisperReady);
+    $("#engine span").textContent = st.whisperReady ? "转写引擎就绪（本机）" : "转写引擎载入中…";
+    if (!st.whisperReady) setTimeout(engine, 1500);
+  } catch { $("#engine span").textContent = "服务器未连线"; setTimeout(engine, 3000); }
+}
+engine(); load();
+</script>
+</body>
+</html>
