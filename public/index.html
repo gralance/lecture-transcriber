@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>課堂逐字稿</title>
+<title data-i18n="app.name">課堂逐字稿</title>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="/style.css">
@@ -11,66 +11,69 @@
 <body>
 <div class="app">
   <aside class="side">
-    <div class="brand"><img class="brand-icon" src="/icon.svg" alt="" width="22" height="22">課堂逐字稿</div>
-    <div class="nav" data-view="home">🏠 首頁</div>
-    <div class="nav" data-view="all">📄 全部檔案 <span class="n" id="nAll"></span></div>
-    <div class="nav" data-view="trash" style="margin-top:14px">🗑 垃圾桶</div>
-    <div class="engine" id="engine"><i></i><span>轉寫引擎啟動中…</span></div>
+    <div class="brand"><img class="brand-icon" src="/icon.svg" alt="" width="22" height="22"><span data-i18n="app.name">課堂逐字稿</span></div>
+    <div class="nav" data-view="home"><span>🏠 <span data-i18n="nav.home">首頁</span></span></div>
+    <div class="nav" data-view="all"><span>📄 <span data-i18n="nav.all">全部檔案</span></span> <span class="n" id="nAll"></span></div>
+    <div class="nav" data-view="trash" style="margin-top:14px"><span>🗑 <span data-i18n="nav.trash">垃圾桶</span></span></div>
+    <div class="engine" id="engine"><i></i><span data-i18n="engine.starting">轉寫引擎啟動中…</span></div>
   </aside>
   <main class="main home">
     <div class="top">
-      <h1 id="viewTitle">首頁</h1>
-      <input class="search" id="q" placeholder="🔍 搜尋名稱、課程或逐字稿內容">
-      <button class="primary" id="btnRec"><span class="rec-dot"></span>即時錄音轉寫</button>
-      <button id="btnSet" title="翻譯服務與 API key">⚙ 設定</button>
+      <h1 id="viewTitle" data-i18n="nav.home">首頁</h1>
+      <input class="search" id="q" data-i18n-placeholder="home.searchIcon" placeholder="🔍 搜尋名稱、課程或逐字稿內容">
+      <button class="primary" id="btnRec"><span class="rec-dot"></span><span data-i18n="home.rec">即時錄音轉寫</span></button>
+      <button id="btnSet" data-i18n-title="home.setTip" title="翻譯服務與 API key" data-i18n="home.settings">⚙ 設定</button>
     </div>
-    <div class="tag-filter" id="tagFilter" aria-label="依課程標籤篩選"></div>
+    <div class="tag-filter" id="tagFilter" data-i18n-aria="home.tagFilter" aria-label="依課程標籤篩選"></div>
     <div class="hits" id="hits" hidden></div>
-    <div id="table" class="sessions-table" aria-label="課堂清單"></div>
-    <div class="empty" id="empty" hidden>還沒有任何檔案。點右上角「即時錄音轉寫」開始第一堂課。</div>
+    <div id="table" class="sessions-table" data-i18n-aria="home.table" aria-label="課堂清單"></div>
+    <div class="empty" id="empty" hidden data-i18n="home.emptyP">還沒有任何檔案。點右上角「即時錄音轉寫」開始第一堂課。</div>
   </main>
 </div>
 
 <div class="mask" id="mask">
   <form class="modal" id="form" autocomplete="off">
-    <h2>即時錄音轉寫</h2>
-    <div class="field"><label>課程標籤</label><div id="fCourse"></div></div>
-    <div class="field"><label>標題</label><input id="fTitle" placeholder="例如：第 12 周 迴歸分析"></div>
-    <div class="field"><label>麥克風</label><div id="fMic" class="check">麥克風：MacBook Pro 麥克風（只使用內建麥克風）</div></div>
-    <div class="field"><label class="check"><input type="checkbox" id="fZh" checked> 顯示中文翻譯（繁體，伺服器端 AI 翻譯）</label></div>
+    <h2 data-i18n="home.rec">即時錄音轉寫</h2>
+    <div class="field"><label data-i18n="new.course">課程標籤</label><div id="fCourse"></div></div>
+    <div class="field"><label data-i18n="new.title">標題</label><input id="fTitle" data-i18n-placeholder="new.titlePhP" placeholder="例如：第 12 周 迴歸分析"></div>
+    <div class="field"><label data-i18n="new.mic">麥克風</label><div id="fMic" class="check" data-i18n="new.micBuiltin">麥克風：MacBook Pro 麥克風（只使用內建麥克風）</div></div>
+    <div class="field"><label class="check"><input type="checkbox" id="fZh" checked> <span data-i18n="new.showZh">顯示中文翻譯（繁體，伺服器端 AI 翻譯）</span></label></div>
     <div class="hint" id="fHint"></div>
-    <div class="act"><button type="button" id="fCancel">取消</button><button class="primary" id="fGo">開始錄音</button></div>
+    <div class="act"><button type="button" id="fCancel" data-i18n="btn.cancel">取消</button><button class="primary" id="fGo" data-i18n="new.go">開始錄音</button></div>
   </form>
 </div>
 
 <div class="mask" id="tagMask">
   <form class="modal" id="tagForm" autocomplete="off">
-    <h2>變更課程標籤</h2>
+    <h2 data-i18n="tag.title">變更課程標籤</h2>
     <div class="sub" id="tagTitle"></div>
     <div class="field"><div id="tagPick"></div></div>
     <div class="hint" id="tagHint"></div>
-    <div class="act"><button type="button" id="tagCancel">取消</button><button class="primary">儲存</button></div>
+    <div class="act"><button type="button" id="tagCancel" data-i18n="btn.cancel">取消</button><button class="primary" data-i18n="btn.save">儲存</button></div>
   </form>
 </div>
 
 <div class="mask" id="setMask">
   <form class="modal" id="setForm" autocomplete="off">
-    <h2>⚙ 設定</h2>
-    <div class="field"><label>中文翻譯服務</label><select id="sProv"><option value="openai">OpenAI</option><option value="local">本地模型（免費）</option><option value="claude">Claude（Anthropic）</option></select></div>
-    <div class="field"><label>模型</label><select id="sModel"></select></div>
-    <div class="field"><label>OpenAI API key <span class="sub" id="sOaState"></span></label><input type="password" id="sOaKey" placeholder="sk-…（留空 = 不變更）"></div>
-    <div class="field"><label>Anthropic API key <span class="sub" id="sAnState"></span></label><input type="password" id="sAnKey" placeholder="sk-ant-…（留空 = 不變更）"></div>
-    <div class="field"><label class="check"><input type="checkbox" id="sAuto"> 下課後自動精修（較準，但 100 分鐘的課約需 2–3 分鐘）</label></div>
-    <div class="field"><label>語言</label><select id="sLang"><option value="en">只聽英文（預設，最穩）</option><option value="auto">自動多語言（講中文直接顯示，其他語言翻成中文）</option></select></div>
-    <div class="field"><label class="check"><input type="checkbox" id="sNoise"> 瀏覽器降噪（教室很吵時再開；預設關閉，Whisper 對原始聲音辨識較準）</label></div>
-    <div class="field"><label class="check"><input type="checkbox" id="sLiveZh"> 講話時即時顯示中文（暫定譯文，句子結束後定稿）</label></div>
-    <div class="hint">key 只存在本機 ~/.config/lecture-transcriber/config.json（許可權 600），網頁不會再顯示。</div>
-    <div class="act"><button type="button" id="sCancel">取消</button><button class="primary" id="sSave">儲存</button></div>
+    <h2 data-i18n="home.settings">⚙ 設定</h2>
+    <div class="field"><label data-i18n="set.provider">中文翻譯服務</label><select id="sProv"><option value="openai">OpenAI</option><option value="local" data-i18n="set.localFree">本地模型（免費）</option><option value="claude">Claude（Anthropic）</option></select></div>
+    <div class="field"><label data-i18n="set.model">模型</label><select id="sModel"></select></div>
+    <div class="field"><label>OpenAI API key <span class="sub" id="sOaState"></span></label><input type="password" id="sOaKey" data-i18n-placeholder="set.oaPh" placeholder="sk-…（留空 = 不變更）"></div>
+    <div class="field"><label>Anthropic API key <span class="sub" id="sAnState"></span></label><input type="password" id="sAnKey" data-i18n-placeholder="set.anPh" placeholder="sk-ant-…（留空 = 不變更）"></div>
+    <div class="field"><label class="check"><input type="checkbox" id="sAuto"> <span data-i18n="set.autoRefine">下課後自動精修（較準，但 100 分鐘的課約需 2–3 分鐘）</span></label></div>
+    <div class="field"><label data-i18n="set.lang">語言</label><select id="sLang"><option value="en" data-i18n="set.langEn">只聽英文（預設，最穩）</option><option value="auto" data-i18n="set.langAuto">自動多語言（講中文直接顯示，其他語言翻成中文）</option></select></div>
+    <div class="field"><label>介面語言 / Language</label><select id="sUiLang"><option value="zh-Hant">繁體中文（台灣）</option><option value="en">English</option></select></div>
+    <div class="field"><label class="check"><input type="checkbox" id="sNoise"> <span data-i18n="set.noiseP">瀏覽器降噪（教室很吵時再開；預設關閉，Whisper 對原始聲音辨識較準）</span></label></div>
+    <div class="field"><label class="check"><input type="checkbox" id="sLiveZh"> <span data-i18n="set.liveZhP">講話時即時顯示中文（暫定譯文，句子結束後定稿）</span></label></div>
+    <div class="hint" data-i18n="set.keyHintP">key 只存在本機 ~/.config/lecture-transcriber/config.json（許可權 600），網頁不會再顯示。</div>
+    <div class="act"><button type="button" id="sCancel" data-i18n="btn.cancel">取消</button><button class="primary" id="sSave" data-i18n="btn.save">儲存</button></div>
   </form>
 </div>
 
 <script type="module">
-import { $, esc, api, hms, dateStr, STATUS, findBuiltinMic } from "/common.js";
+import { $, esc, api, hms, dateStr, STATUS, statusText, findBuiltinMic, syncUiLang } from "/common.js";
+import { t, applyI18n, getLang, setLang, serverMsg, fmtNum } from "/i18n.js";
+applyI18n();
 import { openExport } from "/export-dialog.js";
 import { createVirtualTable } from "/virtual-table.js";
 import { createTagPicker, tagsByRecentUse } from "/tag-picker.js";
@@ -79,25 +82,25 @@ const HOME_RECENT_COUNT = 8;
 
 // ---------- 課堂表格（可排序、虛擬捲動） ----------
 function statusLabel(s) {
-  let [label] = STATUS[s.status] || [s.status || ""];
+  let label = statusText(s.status);
   if (s.status === "refining" && s.refine) label += ` ${s.refine.pct}%`;
   return label;
 }
 function actionButtons(s) {
   return view === "trash"
-    ? `<button class="ghost" data-restore="${s.id}">還原</button><button class="ghost" data-del="${s.id}">永久刪除</button>`
-    : `<button class="ghost" data-retag="${s.id}" title="變更課程標籤">🏷</button><button class="ghost" data-exp="${s.id}" title="匯出逐字稿">⬇ 匯出</button><button class="ghost" data-del="${s.id}" title="移到垃圾桶">🗑</button>`;
+    ? `<button class="ghost" data-restore="${s.id}">${t("home.restore")}</button><button class="ghost" data-del="${s.id}">${t("home.deleteForever")}</button>`
+    : `<button class="ghost" data-retag="${s.id}" title="${t("tag.title")}">🏷</button><button class="ghost" data-exp="${s.id}" title="${t("exp.title")}">⬇ ${t("btn.export")}</button><button class="ghost" data-del="${s.id}" title="${t("home.toTrash")}">🗑</button>`;
 }
 const table = createVirtualTable($("#table"), {
   storageKey: "sessionSort",
   defaultSort: { key: "createdAt", order: "desc" },
   rowAttrs: (s) => `data-id="${s.id}" data-st="${esc(s.status)}"`,
   columns: [
-    { key: "title", label: "名稱", type: "text", width: "minmax(160px, 1fr)", className: "name", tooltip: (s) => s.title, render: (s) => esc(s.title) },
-    { key: "course", label: "課程", type: "text", width: "minmax(90px, 160px)", className: "c-course", tooltip: (s) => s.course, render: (s) => `<span class="chip sm">${esc(s.course)}</span>` },
-    { key: "duration", label: "時長", type: "number", width: "80px", align: "end", className: "c-dur", render: (s) => hms(s.duration) },
-    { key: "createdAt", label: "日期", type: "number", width: "130px", align: "end", className: "c-date", sortValue: (s) => Date.parse(s.createdAt), render: (s) => dateStr(s.createdAt) },
-    { key: "status", label: "狀態", type: "text", width: "100px", className: "c-st", sortValue: statusLabel, render: (s) => `<span class="tag ${(STATUS[s.status] || [])[1] || ""}">${esc(statusLabel(s))}</span>` },
+    { key: "title", label: t("col.name"), type: "text", width: "minmax(160px, 1fr)", className: "name", tooltip: (s) => s.title, render: (s) => esc(s.title) },
+    { key: "course", label: t("col.course"), type: "text", width: "minmax(90px, 160px)", className: "c-course", tooltip: (s) => s.course, render: (s) => `<span class="chip sm">${esc(s.course)}</span>` },
+    { key: "duration", label: t("col.duration"), type: "number", width: "80px", align: "end", className: "c-dur", render: (s) => hms(s.duration) },
+    { key: "createdAt", label: t("col.date"), type: "number", width: "130px", align: "end", className: "c-date", sortValue: (s) => Date.parse(s.createdAt), render: (s) => dateStr(s.createdAt) },
+    { key: "status", label: t("col.status"), type: "text", width: "100px", className: "c-st", sortValue: statusLabel, render: (s) => `<span class="tag ${(STATUS[s.status] || [])[1] || ""}">${esc(statusLabel(s))}</span>` },
     { key: "actions", label: "", sortable: false, width: "170px", align: "end", className: "rowact", render: actionButtons },
   ],
 });
@@ -120,7 +123,7 @@ function visibleSessions(q) {
 function renderTagFilter(counts) {
   const chip = (tag, label, n) => `<button type="button" class="chip${tag === course ? " on" : ""}" data-course="${esc(tag)}">${label}${n ? ` <span class="n">${n}</span>` : ""}</button>`;
   $("#tagFilter").hidden = view === "trash";
-  $("#tagFilter").innerHTML = chip("", "全部", sessions.length) + tagsByRecentUse(sessions).map((c) => chip(c, esc(c), counts[c])).join("");
+  $("#tagFilter").innerHTML = chip("", t("home.allChip"), sessions.length) + tagsByRecentUse(sessions).map((c) => chip(c, esc(c), counts[c])).join("");
 }
 function render() {
   const counts = courses();
@@ -130,7 +133,7 @@ function render() {
   renderTagFilter(counts);
   const q = $("#q").value.trim().toLowerCase();
   const list = visibleSessions(q);
-  $("#viewTitle").textContent = (view === "home" ? "首頁" : view === "all" ? "全部檔案" : "垃圾桶") + (course && view !== "trash" ? ` · ${course}` : "");
+  $("#viewTitle").textContent = t(view === "home" ? "nav.home" : view === "all" ? "nav.all" : "nav.trash") + (course && view !== "trash" ? ` · ${course}` : "");
   table.setRows(list);
   $("#empty").hidden = list.length > 0 || !!q;
   // 精修中：定時重新整理進度
@@ -147,8 +150,8 @@ async function searchText() {
   if (my !== qSeq) return;
   const snip = (t) => esc(t).replace(/«/g, "<mark>").replace(/»/g, "</mark>");
   $("#hits").hidden = false;
-  $("#hits").innerHTML = `<h3>逐字稿內容：${hits.length} 筆${hits.length >= 100 ? "以上" : ""}</h3>` + (hits.length ? hits.slice(0, 50).map((h) =>
-    `<div class="hit" data-href="/session.html?id=${h.id}&t=${h.start}&i=${h.i}"><div>${snip(h.snippet)}</div><div class="sub">${esc(h.course)} · ${esc(h.title)} · ${hms(h.start)}</div></div>`).join("") : `<div class="sub" style="color:var(--sub)">沒有符合的句子</div>`);
+  $("#hits").innerHTML = `<h3>${t(hits.length >= 100 ? "home.hitsMore" : "home.hits", { n: fmtNum(hits.length) })}</h3>` + (hits.length ? hits.slice(0, 50).map((h) =>
+    `<div class="hit" data-href="/session.html?id=${h.id}&t=${h.start}&i=${h.i}"><div>${snip(h.snippet)}</div><div class="sub">${esc(h.course)} · ${esc(h.title)} · ${hms(h.start)}</div></div>`).join("") : `<div class="sub" style="color:var(--sub)">${t("home.noHits")}</div>`);
 }
 
 document.addEventListener("click", async (e) => {
@@ -161,7 +164,7 @@ document.addEventListener("click", async (e) => {
   const del = e.target.closest("[data-del]");
   if (del) {
     e.stopPropagation();
-    if (view === "trash" && !confirm("永久刪除這堂課（含音檔）？無法復原。")) return;
+    if (view === "trash" && !confirm(t("home.confirmDeleteForever"))) return;
     await api(`/api/sessions/${del.dataset.del}`, { method: "DELETE" }); return load();
   }
   const ex = e.target.closest("[data-exp]");
@@ -186,34 +189,34 @@ function openTagDialog(id) {
   if (!s) return;
   $("#tagTitle").textContent = s.title;
   $("#tagHint").textContent = "";
-  tagDialog = { id, picker: createTagPicker($("#tagPick"), { tags: tagsByRecentUse(sessions), selected: s.course }) };
+  tagDialog = { id, picker: createTagPicker($("#tagPick"), { tags: tagsByRecentUse(sessions), selected: s.course, placeholder: t("tag.newPh"), addLabel: t("tag.add") }) };
   $("#tagMask").classList.add("show");
 }
 $("#tagCancel").onclick = () => $("#tagMask").classList.remove("show");
 $("#tagForm").onsubmit = async (e) => {
   e.preventDefault();
   const tag = tagDialog.picker.value;
-  if (!tag) return ($("#tagHint").textContent = "請選擇或建立一個標籤");
+  if (!tag) return ($("#tagHint").textContent = t("tag.pickOne"));
   try {
     await api(`/api/sessions/${tagDialog.id}`, { method: "PATCH", body: { course: tag } });
     $("#tagMask").classList.remove("show");
     load();
-  } catch (err) { $("#tagHint").textContent = "⚠ " + err.message; }
+  } catch (err) { $("#tagHint").textContent = "⚠ " + serverMsg(err.message); }
 };
 
 // ---------- 新錄音 ----------
 let newCoursePicker = null;
 $("#btnRec").onclick = async () => {
   $("#mask").classList.add("show");
-  newCoursePicker = createTagPicker($("#fCourse"), { tags: tagsByRecentUse(sessions), selected: localStorage.lastCourse || tagsByRecentUse(sessions)[0] || "" });
+  newCoursePicker = createTagPicker($("#fCourse"), { tags: tagsByRecentUse(sessions), selected: localStorage.lastCourse || tagsByRecentUse(sessions)[0] || "", placeholder: t("tag.newPh"), addLabel: t("tag.add") });
   $("#fTitle").value = "";
   $("#fZh").checked = localStorage.showZh !== "0";
   setTimeout(() => $("#fTitle").focus(), 50);
   // 只使用 MacBook 內建麥克風
   try {
     const m = await findBuiltinMic();
-    $("#fMic").textContent = m ? "麥克風：" + m.label : "⚠ 找不到 MacBook 內建麥克風";
-  } catch { $("#fHint").textContent = "⚠ 沒有麥克風許可權：請在網址列左側允許麥克風。"; }
+    $("#fMic").textContent = m ? t("new.micLabel", { label: m.label }) : "⚠ " + t("mic.noBuiltinShort");
+  } catch { $("#fHint").textContent = "⚠ " + t("new.noMicPerm"); }
 };
 $("#fCancel").onclick = () => $("#mask").classList.remove("show");
 $("#form").onsubmit = async (e) => {
@@ -229,34 +232,35 @@ async function engine() {
   try {
     const st = await api("/api/status");
     $("#engine").classList.toggle("ok", st.whisperReady);
-    $("#engine span").textContent = (st.whisperReady ? "轉寫引擎就緒（本機）" : "轉寫引擎載入中…") + (st.translate?.hasKey ? "" : " · 中文翻譯未設定 key");
+    $("#engine span").textContent = t(st.whisperReady ? "engine.ready" : "engine.loading") + (st.translate?.hasKey ? "" : " · " + t("engine.noKey"));
     if (!st.whisperReady) setTimeout(engine, 1500);
-  } catch { $("#engine span").textContent = "伺服器未連線"; setTimeout(engine, 3000); }
+  } catch { $("#engine span").textContent = t("engine.offline"); setTimeout(engine, 3000); }
 }
 // ---------- 設定 ----------
 let cfg = null;
 // 設定頁的模型下拉選單：雲端模型列常用的幾個（設定檔裡的自訂值也會保留成一個選項）；本地模型來自 /api/config 的 localModels
 const CLOUD_MODELS = {
-  openai: [["gpt-6-luna", "GPT-6 Luna（預設，快又便宜）"]],
-  claude: [["claude-haiku-5-5", "Claude Haiku 5.5（預設）"], ["claude-sonnet-5-6", "Claude Sonnet 5.6"]],
+  openai: [["gpt-6-luna", "GPT-6 Luna", "set.defaultCheap"]],
+  claude: [["claude-haiku-5-5", "Claude Haiku 5.5", "set.defaultTag"], ["claude-sonnet-5-6", "Claude Sonnet 5.6"]],
 };
 function modelOptions(provider) {
-  if (provider === "local") return (cfg.localModels || []).map((m) => [m.file, m.label + (m.available === false ? "（未下載）" : ""), m.available === false]);
+  if (provider === "local") return (cfg.localModels || []).map((m) => [m.file, m.label + (m.available === false ? t("set.notDownloaded") : ""), m.available === false]);
   const current = provider === "claude" ? cfg.claudeModel : cfg.openaiModel;
-  const list = CLOUD_MODELS[provider].map(([v, t]) => [v, t, false]);
-  if (current && !list.some(([v]) => v === current)) list.unshift([current, current + "（自訂）", false]);
+  const list = CLOUD_MODELS[provider].map(([v, label, tag]) => [v, label + (tag ? t(tag) : ""), false]);
+  if (current && !list.some(([v]) => v === current)) list.unshift([current, current + t("set.custom"), false]);
   return list;
 }
 function fillModelSelect(provider) {
   const selected = provider === "claude" ? cfg.claudeModel : provider === "local" ? cfg.localModel : cfg.openaiModel;
-  $("#sModel").innerHTML = modelOptions(provider).map(([v, t, disabled]) => `<option value="${esc(v)}"${disabled ? " disabled" : ""}${v === selected ? " selected" : ""}>${esc(t)}</option>`).join("");
+  $("#sModel").innerHTML = modelOptions(provider).map(([v, label, disabled]) => `<option value="${esc(v)}"${disabled ? " disabled" : ""}${v === selected ? " selected" : ""}>${esc(label)}</option>`).join("");
 }
 $("#btnSet").onclick = async () => {
   cfg = await api("/api/config");
   $("#sProv").value = cfg.provider; fillModelSelect(cfg.provider);
   $("#sOaKey").value = ""; $("#sAnKey").value = ""; $("#sAuto").checked = cfg.autoRefine; $("#sLiveZh").checked = cfg.liveZh !== false; $("#sNoise").checked = !!cfg.noiseSuppression; $("#sLang").value = cfg.language === "auto" ? "auto" : "en";
-  $("#sOaState").textContent = cfg.openaiKeySource === "extension" ? `（使用 FastTranslate 擴充套件中的 OpenAI Key（sk-…${cfg.openaiKeyTail}）；填入可覆蓋）` : cfg.openaiKeySource === "env" ? "（使用環境變數 OPENAI_API_KEY）" : cfg.hasOpenaiKey ? "（已設定）" : "（未設定）";
-  $("#sAnState").textContent = cfg.hasAnthropicKey ? "（已設定）" : "（未設定）";
+  $("#sOaState").textContent = cfg.openaiKeySource === "extension" ? t("set.keyFromExt", { tail: cfg.openaiKeyTail }) : cfg.openaiKeySource === "env" ? t("set.keyFromEnv") : t(cfg.hasOpenaiKey ? "set.keySet" : "set.keyUnset");
+  $("#sAnState").textContent = t(cfg.hasAnthropicKey ? "set.keySet" : "set.keyUnset");
+  $("#sUiLang").value = getLang();
   $("#setMask").classList.add("show");
 };
 $("#sProv").onchange = () => fillModelSelect($("#sProv").value);
@@ -264,10 +268,13 @@ $("#sCancel").onclick = () => $("#setMask").classList.remove("show");
 $("#setForm").onsubmit = async (e) => {
   e.preventDefault();
   const p = $("#sProv").value;
-  await api("/api/config", { method: "POST", body: { provider: p, [p === "claude" ? "claudeModel" : p === "local" ? "localModel" : "openaiModel"]: $("#sModel").value, openaiKey: $("#sOaKey").value, anthropicKey: $("#sAnKey").value, autoRefine: $("#sAuto").checked, liveZh: $("#sLiveZh").checked, noiseSuppression: $("#sNoise").checked, language: $("#sLang").value } });
-  $("#setMask").classList.remove("show"); engine();
+  await api("/api/config", { method: "POST", body: { provider: p, [p === "claude" ? "claudeModel" : p === "local" ? "localModel" : "openaiModel"]: $("#sModel").value, openaiKey: $("#sOaKey").value, anthropicKey: $("#sAnKey").value, autoRefine: $("#sAuto").checked, liveZh: $("#sLiveZh").checked, noiseSuppression: $("#sNoise").checked, language: $("#sLang").value, uiLang: $("#sUiLang").value } });
+  $("#setMask").classList.remove("show");
+  if ($("#sUiLang").value !== getLang()) { setLang($("#sUiLang").value); return location.reload(); }
+  engine();
 };
 
+syncUiLang();
 engine(); load();
 </script>
 </body>

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f766e">
-<title>錄音中 · 課堂逐字稿</title>
+<title data-i18n="live.docTitle">錄音中 · 課堂逐字稿</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="課堂逐字稿">
@@ -13,14 +13,14 @@
 <body>
 <div class="page">
   <div class="bar">
-    <a href="index.html" class="ghost" id="bBack" title="回首頁">←</a>
+    <a href="index.html" class="ghost" id="bBack" data-i18n-title="nav.backHome" title="回首頁">←</a>
     <div class="ttl"><div class="title" id="title">…</div><div class="meta" id="meta"></div></div>
     <div class="timer" id="timer" hidden><i></i><span id="clock">00:00</span></div>
     <div class="tools">
-      <button id="bStar" title="把最新一句標為重點（快捷鍵 S）">⭐<span class="hide-sm"> 標記重點</span></button>
-      <button id="bSmall" title="字變小">A-</button><button id="bBig" title="字變大">A+</button>
+      <button id="bStar" data-i18n-title="live.starTip" title="把最新一句標為重點（快捷鍵 S）">⭐<span class="hide-sm"> <span data-i18n="live.star">標記重點</span></span></button>
+      <button id="bSmall" data-i18n-title="view.smaller" title="字變小">A-</button><button id="bBig" data-i18n-title="view.bigger" title="字變大">A+</button>
       <button id="bZh">中文：開</button>
-      <button class="danger" id="bStop" disabled>⏹ 結束</button>
+      <button class="danger" id="bStop" disabled>⏹ <span data-i18n="live.stop">結束</span></button>
     </div>
   </div>
   <div class="status" id="status"></div>
@@ -28,14 +28,14 @@
     <div class="ln partial" id="partial"><div class="t"></div><div class="c"><div class="en" id="pen"></div><div class="zh" id="pzh"></div></div></div>
   </div></div>
 </div>
-<button class="jump" id="jump">⬇ 回到最新</button>
+<button class="jump" id="jump">⬇ <span data-i18n="live.jump">回到最新</span></button>
 <div class="overlay show" id="ov"><div>
-  <h2 id="ovTitle">準備開始</h2>
-  <p id="ovText">點一下按鈕開始錄音與即時轉寫</p>
-  <div class="warnbox" id="iosWarn" hidden>📱 iPhone / iPad 注意：錄音時請<b>保持這個畫面開著</b>。鎖定螢幕、切換到其他 App 或切換 Safari 分頁都會讓錄音停止（回來後可點「繼續錄音」）。本頁會盡量讓螢幕保持常亮；建議接上電源。</div>
+  <h2 id="ovTitle" data-i18n="live.ready">準備開始</h2>
+  <p id="ovText" data-i18n="live.readyText">點一下按鈕開始錄音與即時轉寫</p>
+  <div class="warnbox" id="iosWarn" hidden data-i18n-html="web.iosWarnHtml">📱 iPhone / iPad 注意：錄音時請<b>保持這個畫面開著</b>。鎖定螢幕、切換到其他 App 或切換 Safari 分頁都會讓錄音停止（回來後可點「繼續錄音」）。本頁會盡量讓螢幕保持常亮；建議接上電源。</div>
   <p class="hint" id="micHint"></p>
-  <button class="primary" id="ovGo" style="font-size:17px;padding:12px 28px">● 開始錄音</button>
-  <p><button class="ghost" id="ovFinish" hidden>結束並儲存</button></p>
+  <button class="primary" id="ovGo" style="font-size:17px;padding:12px 28px" data-i18n="live.go">● 開始錄音</button>
+  <p><button class="ghost" id="ovFinish" hidden data-i18n="web.finishSave">結束並儲存</button></p>
 </div></div>
 
 <script type="module">
@@ -47,6 +47,8 @@ import { TranslateQueue } from './js/translate-queue.js';
 import { createLiveZh } from './js/live-zh.js';
 import { translate } from './js/openai.js';
 import { isMostlyChinese, joinWords } from './js/lang.js';
+import { t, applyI18n } from './js/i18n.js';
+applyI18n();
 // 臺灣繁體轉換（只在自動多語言模式、第一次遇到中文時才從 CDN 載入；失敗就保留原文）
 let toTW = null;
 const loadTW = () => (toTW ||= import('https://cdn.jsdelivr.net/npm/opencc-js@1.4.2/dist/esm/cn2t.js').then((m) => m.Converter({ from: 'cn', to: 'twp' })).catch(() => (s) => s));
@@ -64,7 +66,7 @@ const status = (t, warn) => { $('#status').textContent = t || ''; $('#status').c
 function lineEl(l) {
   const d = document.createElement('div');
   d.className = 'ln' + (l.star ? ' star' : ''); d.dataset.i = l.i;
-  d.innerHTML = `<div class="t">${hms(l.start)}</div><div class="c"><div class="en">${esc(l.en)}</div>${l.lang === 'zh' ? '' : `<div class="zh ${l.zh ? '' : 'wait'}">${l.zh ? esc(l.zh) : '翻譯中…'}</div>`}</div><button class="ghost sbtn" title="標記重點">⭐</button>`;
+  d.innerHTML = `<div class="t">${hms(l.start)}</div><div class="c"><div class="en">${esc(l.en)}</div>${l.lang === 'zh' ? '' : `<div class="zh ${l.zh ? '' : 'wait'}">${l.zh ? esc(l.zh) : t('live.translating')}</div>`}</div><button class="ghost sbtn" title="${t('live.star')}">⭐</button>`;
   return d;
 }
 function addLine(l) { $('#list').insertBefore(lineEl(l), $('#partial')); scroll(); }
@@ -82,7 +84,7 @@ function showPartial() {
 function scroll() { if (follow) $('#tx').scrollTop = $('#tx').scrollHeight; }
 $('#tx').addEventListener('scroll', () => { const t = $('#tx'); follow = t.scrollHeight - t.scrollTop - t.clientHeight < 80; $('#jump').classList.toggle('show', !follow); });
 $('#jump').onclick = () => { follow = true; scroll(); $('#jump').classList.remove('show'); };
-function applyView() { $('#tx').style.setProperty('--fs', fs + 'px'); $('#tx').classList.toggle('hide-zh', !showZh); $('#bZh').textContent = '中文：' + (showZh ? '開' : '關'); }
+function applyView() { $('#tx').style.setProperty('--fs', fs + 'px'); $('#tx').classList.toggle('hide-zh', !showZh); $('#bZh').textContent = t(showZh ? 'view.zhOn' : 'view.zhOff'); }
 $('#bSmall').onclick = () => { fs = Math.max(13, fs - 1); localStorage.fs = fs; applyView(); };
 $('#bBig').onclick = () => { fs = Math.min(32, fs + 2); localStorage.fs = fs; applyView(); };
 $('#bZh').onclick = () => { showZh = !showZh; localStorage.showZh = showZh ? '1' : '0'; applyView(); };
@@ -99,7 +101,7 @@ const curSec = () => (tr ? tr.sec : S?.duration || 0);
 // ---------- 翻譯 ----------
 const tq = new TranslateQueue({
   onDone: (l, zh) => { l.zh = zh; setZh(l); save(); },
-  onError: (e, fatal) => status(fatal ? '⚠ 翻譯停止：API key 無效或未設定（英文轉寫不受影響）' : '⚠ 有一句翻譯失敗：' + e.message + '（稍後可在檢視頁「補翻譯」）', true),
+  onError: (e, fatal) => status('⚠ ' + (fatal ? t('web.translateStopped') : t('web.oneFailed', { msg: e.message })), true),
 });
 // 講話時即時中文（暫定譯文，不存檔）：每 ≥1 秒且多 ≥3 個詞才翻一次目前未完成的句子，同時最多一個請求
 const liveZh = createLiveZh({
@@ -127,10 +129,10 @@ function emit(sentences) {
 
 // ---------- 錄音 ----------
 const MIC_ERR = {
-  NotAllowedError: ios ? '麥克風權限被拒絕：請到「設定 → Safari → 麥克風」允許，或點網址列「大小」圖示 → 網站設定 → 麥克風，然後重新整理本頁' : '麥克風權限被拒絕：請點網址列左側的圖示允許麥克風，然後重新整理本頁',
-  NotFoundError: '找不到麥克風', OverconstrainedError: '找不到選定的麥克風，請回首頁重新選擇',
-  NotReadableError: '麥克風被其他程式占用（例如通話、Zoom），請關閉後再試',
-  SecurityError: '需要 HTTPS 才能使用麥克風', NoKey: '尚未設定 OpenAI API key，請回首頁「⚙ 設定」',
+  NotAllowedError: t(ios ? 'mic.deniedIOS' : 'mic.deniedW'),
+  NotFoundError: t('mic.notFound'), OverconstrainedError: t('mic.selectedNotFound'),
+  NotReadableError: t('mic.busyW'),
+  SecurityError: t('mic.needHttps'), NoKey: t('mic.noKeyGoSettings'),
 };
 function pickMime() {
   for (const m of ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm']) if (window.MediaRecorder?.isTypeSupported?.(m)) return m;
@@ -138,8 +140,8 @@ function pickMime() {
 }
 async function start() {
   if (!getKey()) return ovMsg('⚠ ' + MIC_ERR.NoKey);
-  if (!navigator.mediaDevices?.getUserMedia) return ovMsg('⚠ 這個瀏覽器無法使用麥克風（需要 HTTPS 與較新的 Safari / Chrome）');
-  $('#ovGo').disabled = true; ovMsg('正在開啟麥克風…');
+  if (!navigator.mediaDevices?.getUserMedia) return ovMsg('⚠ ' + t('mic.unsupported'));
+  $('#ovGo').disabled = true; ovMsg(t('mic.opening'));
   try {
     // 在點擊當下建立 / resume AudioContext（iOS 要求使用者手勢）
     ctx = new AudioContext();
@@ -163,7 +165,7 @@ async function start() {
       onFinal: ({ text, start, end }) => { emit(asm.push(text, start, end)); showPartial(); },
       onIdle: () => { emit(asm.flush(curSec())); showPartial(); },
       onStatus: (t, w) => status(t, w),
-      onFatal: (e) => { status('⚠ 轉寫無法連線：' + (e.status === 401 ? 'API key 無效' : e.message), true); },
+      onFatal: (e) => { status('⚠ ' + t('rt.fatal', { msg: e.status === 401 ? t('web.keyInvalidApi') : e.message }), true); },
     });
     tr.setBase(base);
     node.port.onmessage = (e) => { if (recording) tr.audio(e.data.pcm, e.data.rms); };
@@ -179,7 +181,7 @@ async function start() {
     rec.ondataavailable = (e) => { if (e.data?.size) chunkSaves.push(putChunk(id, myPart, seq++, e.data)); };
     rec.start(5000);
 
-    stream.getAudioTracks()[0].addEventListener('ended', () => { if (recording && !stopping) interrupted('麥克風被系統中斷'); });
+    stream.getAudioTracks()[0].addEventListener('ended', () => { if (recording && !stopping) interrupted(t('mic.systemInterrupted')); });
     recording = true; S.status = 'recording'; save(true);
     $('#ov').classList.remove('show'); $('#timer').hidden = false; $('#bStop').disabled = false;
     const label = stream.getAudioTracks()[0]?.label;
@@ -188,7 +190,7 @@ async function start() {
   } catch (e) {
     await teardown();
     $('#ovGo').disabled = false;
-    ovMsg(`⚠ ${MIC_ERR[e.name] || '無法開始錄音：' + e.message}（${e.name || 'Error'}）`);
+    ovMsg(`⚠ ${MIC_ERR[e.name] || t('mic.cannotStart', { msg: e.message })}（${e.name || 'Error'}）`);
     $('#ov').classList.add('show');
   }
 }
@@ -212,9 +214,9 @@ async function teardown() {
 async function interrupted(why) {
   if (!recording || stopping) return;
   await teardown(); save(true);
-  $('#ovTitle').textContent = '錄音已暫停';
-  ovMsg(`${why}。已轉寫的內容都已保存，點「繼續錄音」接著錄。`);
-  $('#ovGo').textContent = '● 繼續錄音'; $('#ovGo').disabled = false; $('#ovFinish').hidden = false;
+  $('#ovTitle').textContent = t('web.paused');
+  ovMsg(t('web.pausedText', { why }));
+  $('#ovGo').textContent = t('live.goResume'); $('#ovGo').disabled = false; $('#ovFinish').hidden = false;
   $('#ov').classList.add('show');
 }
 document.addEventListener('visibilitychange', () => {
@@ -222,9 +224,9 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
     keepAwake();
     // iOS 回到前景時麥克風或 AudioContext 可能已被停掉
-    const t = stream?.getAudioTracks()[0];
-    if (!t || t.readyState === 'ended' || t.muted || ctx?.state !== 'running') ctx?.resume().catch(() => {}).finally(() => {
-      if (stream?.getAudioTracks()[0]?.readyState === 'ended' || ctx?.state !== 'running') interrupted('剛才離開了這個畫面，錄音被系統停止');
+    const trk = stream?.getAudioTracks()[0];
+    if (!trk || trk.readyState === 'ended' || trk.muted || ctx?.state !== 'running') ctx?.resume().catch(() => {}).finally(() => {
+      if (stream?.getAudioTracks()[0]?.readyState === 'ended' || ctx?.state !== 'running') interrupted(t('web.leftPage'));
     });
   }
 });
@@ -235,9 +237,9 @@ $('#ovGo').onclick = start;
 
 async function finish() {
   stopping = true;
-  $('#bStop').disabled = true; $('#bStop').textContent = '收尾中…'; $('#ovFinish').disabled = true;
+  $('#bStop').disabled = true; $('#bStop').textContent = t('live.finishing'); $('#ovFinish').disabled = true;
   await teardown();
-  status('等最後幾句翻譯…');
+  status(t('web.waitLast'));
   await tq.idle(8000);
   S.status = 'done'; save(true);
   await new Promise((r) => setTimeout(r, 200));
@@ -252,16 +254,16 @@ window.addEventListener('pagehide', () => { if (recording) save(true); });
 (async () => {
   applyView();
   S = await getSession(id);
-  if (!S) { $('#ovTitle').textContent = '找不到這堂課'; $('#ovGo').hidden = true; return; }
+  if (!S) { $('#ovTitle').textContent = t('session.notFound'); $('#ovGo').hidden = true; return; }
   if (S.status === 'done') return (location.href = 'session.html?id=' + id);
-  document.title = `● ${S.title} · 課堂逐字稿`;
+  document.title = `● ${S.title} · ${t('app.name')}`;
   $('#title').textContent = S.title; $('#meta').innerHTML = S.course ? `<span class="chip sm">${esc(S.course)}</span>` : '';
   S.lines.forEach((l) => addLine(l));
   for (const l of S.lines) if (!l.zh) tq.add(l, S.lines[l.i - 1]?.en || '');
   $('#iosWarn').hidden = !ios;
-  $('#micHint').textContent = ios ? '麥克風：裝置預設麥克風' : '麥克風：' + (localStorage.micId ? '首頁選定的麥克風' : '系統預設');
-  if (!window.isSecureContext) ovMsg('⚠ 需要 HTTPS（或 localhost）才能使用麥克風。');
-  if (S.lines.length || S.duration) { $('#ovTitle').textContent = '繼續錄音'; $('#ovGo').textContent = '● 繼續錄音'; $('#ovFinish').hidden = false; }
+  $('#micHint').textContent = t(ios ? 'mic.hintIOS' : localStorage.micId ? 'mic.hintSelected' : 'mic.hintDefault');
+  if (!window.isSecureContext) ovMsg('⚠ ' + t('mic.needHttpsLocal'));
+  if (S.lines.length || S.duration) { $('#ovTitle').textContent = t('live.resume'); $('#ovGo').textContent = t('live.goResume'); $('#ovFinish').hidden = false; }
 })();
 </script>
 </body>

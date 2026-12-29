@@ -1,4 +1,5 @@
 // 共用小工具
+import { t, getLang, setLang } from "./i18n.js";
 export const $ = (s, el = document) => el.querySelector(s);
 export const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 export const api = async (url, opt = {}) => {
@@ -6,13 +7,17 @@ export const api = async (url, opt = {}) => {
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status);
   return r.json();
 };
+/** 介面語言以設定檔（uiLang）為準；localStorage 只是讓頁面一開始就用對的語言。不一致時改用設定檔的並重新載入 */
+export const syncUiLang = () => api("/api/config").then((c) => { if (c.uiLang && c.uiLang !== getLang()) { setLang(c.uiLang); location.reload(); } }).catch(() => {});
 export const hms = (s) => {
   s = Math.max(0, Math.floor(s || 0));
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
   return (h ? h + ":" + String(m).padStart(2, "0") : String(m).padStart(2, "0")) + ":" + String(x).padStart(2, "0");
 };
-export const dateStr = (iso) => { const d = new Date(iso); return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
-export const STATUS = { recording: ["錄音中", "rec"], done: ["完成", "done"], interrupted: ["已中斷", "int"], queued: ["等待精修", "ref"], refining: ["精修中", "ref"] };
+export { fmtDate as dateStr } from "./i18n.js";
+// 狀態 → [CSS class]；顯示文字用 statusText（依介面語言）
+export const STATUS = { recording: [null, "rec"], done: [null, "done"], interrupted: [null, "int"], queued: [null, "ref"], refining: [null, "ref"] };
+export const statusText = (st) => (STATUS[st] ? t("status." + st) : st || "");
 
 // 極簡 Markdown（筆記用）：標題、列表、粗體、行內程式碼、段落
 export function md(src) {

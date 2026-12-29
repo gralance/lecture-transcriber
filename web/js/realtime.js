@@ -2,6 +2,7 @@
 // 斷線會自動重新取得 secret 並重連；斷線期間音訊先排隊，已顯示的逐字稿不會消失。
 import { createTranscriptionSecret } from './openai.js';
 import { Vad } from './vad.js';
+import { t } from './i18n.js';
 
 const URL_ = 'wss://api.openai.com/v1/realtime?intent=transcription';
 const b64 = (buf) => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
@@ -25,7 +26,7 @@ export class Transcriber {
     try { secret = await createTranscriptionSecret(); }
     catch (e) {
       if (e.name === 'NoKey' || e.status === 401 || e.status === 403) return this.cb.onFatal?.(e);
-      return this.reconnectLater(`取得連線憑證失敗：${e.message}`);
+      return this.reconnectLater(t('rt.tokenFailed', { msg: e.message }));
     }
     if (this.stopped) return;
     const ws = new WebSocket(URL_, ['realtime', 'openai-insecure-api-key.' + secret]);
@@ -39,7 +40,7 @@ export class Transcriber {
       if (this.ws !== ws) return;
       this.ws = null;
       this.salvage();
-      if (!this.stopped) this.reconnectLater(`轉寫連線中斷（${ev.code}），重新連線中…逐字稿已保留`);
+      if (!this.stopped) this.reconnectLater(t('rt.dropped', { code: ev.code }));
     };
     ws.onerror = () => {};
   }

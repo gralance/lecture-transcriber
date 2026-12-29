@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>錄音中 · 課堂逐字稿</title>
+<title data-i18n="live.docTitle">錄音中 · 課堂逐字稿</title>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="/style.css">
@@ -11,16 +11,16 @@
 <body>
 <div class="page">
   <div class="bar">
-    <a href="/" class="ghost" title="回首頁（錄音會繼續 90 秒）">←</a>
+    <a href="/" class="ghost" data-i18n-title="live.backTip" title="回首頁（錄音會繼續 90 秒）">←</a>
     <div><div class="title" id="title">…</div><div class="meta" id="meta"></div></div>
     <div class="timer" id="timer"><i></i><span id="clock">00:00</span></div>
     <span class="status" id="status"></span>
     <div class="grow"></div>
-    <button id="bStar" title="把最新一句標為重點（快捷鍵 S）">⭐ 標記重點</button>
-    <button id="bSmall" title="字變小">A-</button><button id="bBig" title="字變大">A+</button>
-    <select id="selProv" title="中文翻譯引擎（立即生效）" style="width:auto"></select>
+    <button id="bStar" data-i18n-title="live.starTip" title="把最新一句標為重點（快捷鍵 S）">⭐ <span data-i18n="live.star">標記重點</span></button>
+    <button id="bSmall" data-i18n-title="view.smaller" title="字變小">A-</button><button id="bBig" data-i18n-title="view.bigger" title="字變大">A+</button>
+    <select id="selProv" data-i18n-title="live.provTip" title="中文翻譯引擎（立即生效）" style="width:auto"></select>
     <button id="bZh">中文：開</button>
-    <button class="danger" id="bStop">⏹ 結束</button>
+    <button class="danger" id="bStop">⏹ <span data-i18n="live.stop">結束</span></button>
   </div>
   <div class="body">
     <div class="tx" id="tx"><div class="tx-inner" id="list">
@@ -28,29 +28,31 @@
     </div></div>
   </div>
 </div>
-<button class="jump" id="jump">⬇ 回到最新</button>
+<button class="jump" id="jump">⬇ <span data-i18n="live.jump">回到最新</span></button>
 <div class="overlay" id="ov"><div>
-  <h2 id="ovTitle">準備開始</h2>
-  <p id="ovText">點一下按鈕開始錄音與即時轉寫</p>
-  <p class="hint">麥克風：MacBook 內建麥克風</p>
-  <button class="primary" id="ovGo" style="font-size:16px;padding:10px 26px">● 開始錄音</button>
+  <h2 id="ovTitle" data-i18n="live.ready">準備開始</h2>
+  <p id="ovText" data-i18n="live.readyText">點一下按鈕開始錄音與即時轉寫</p>
+  <p class="hint" data-i18n="live.micBuiltin">麥克風：MacBook 內建麥克風</p>
+  <button class="primary" id="ovGo" style="font-size:16px;padding:10px 26px" data-i18n="live.go">● 開始錄音</button>
 </div></div>
 
 <script type="module">
-import { $, esc, api, hms, findBuiltinMic } from "/common.js";
+import { $, esc, api, hms, findBuiltinMic, syncUiLang } from "/common.js";
+import { t, applyI18n, serverMsg } from "/i18n.js";
+applyI18n(); syncUiLang();
 const P = new URLSearchParams(location.search), id = P.get("id");
 let meta, ws, ctx, stream, node, zhOn = true, wakeLock = null; // zhOn：伺服器有設定翻譯 key
 let lines = [], queue = [], recording = false, stopping = false, sentSec = 0, baseSec = 0, startedAt = 0;
 let showZh = localStorage.showZh !== "0", fs = +localStorage.fs || 17, follow = true;
 
-const NOKEY = "中文翻譯未啟用：請到首頁「⚙ 設定」填入 API key（英文轉寫不受影響）";
+const NOKEY = t("live.noKey");
 const status = (t, warn) => { if (!t && !zhOn) { t = NOKEY; warn = true; } $("#status").textContent = t || ""; $("#status").classList.toggle("warn", !!warn); };
 
 // ---------- 畫面 ----------
 function lineEl(l) {
   const d = document.createElement("div");
   d.className = "ln" + (l.star ? " star" : ""); d.dataset.i = l.i;
-  d.innerHTML = `<div class="t">${hms(l.start)}</div><div class="c"><div class="en">${esc(l.en)}</div>${l.lang === "zh" ? "" : `<div class="zh ${l.zh ? "" : "wait"}">${!l.zh && zhOn ? "翻譯中…" : esc(l.zh || "")}</div>`}</div><button class="ghost sbtn" title="標記重點">⭐</button>`;
+  d.innerHTML = `<div class="t">${hms(l.start)}</div><div class="c"><div class="en">${esc(l.en)}</div>${l.lang === "zh" ? "" : `<div class="zh ${l.zh ? "" : "wait"}">${!l.zh && zhOn ? t("live.translating") : esc(l.zh || "")}</div>`}</div><button class="ghost sbtn" title="${t("live.star")}">⭐</button>`;
   return d;
 }
 function addLine(l) {
@@ -83,7 +85,7 @@ $("#jump").onclick = () => { follow = true; scroll(); $("#jump").classList.remov
 function applyView() {
   $("#tx").style.setProperty("--fs", fs + "px");
   $("#tx").classList.toggle("hide-zh", !showZh);
-  $("#bZh").textContent = "中文：" + (showZh ? "開" : "關");
+  $("#bZh").textContent = t(showZh ? "view.zhOn" : "view.zhOff");
 }
 $("#bSmall").onclick = () => { fs = Math.max(13, fs - 1); localStorage.fs = fs; applyView(); };
 $("#bBig").onclick = () => { fs = Math.min(30, fs + 2); localStorage.fs = fs; applyView(); };
@@ -100,15 +102,15 @@ document.addEventListener("keydown", (e) => { if (e.key === "s" && !e.metaKey &&
 // ---------- 翻譯引擎下拉選單（切換後下一句立即生效） ----------
 function fillProv(c) {
   // 本地模型各佔一個選項，值為 "local:<gguf 檔名>"
-  const locals = (c.localModels || [{ file: c.localModel, label: "Hunyuan-MT-7B（本地）" }]).map((m) => ["local:" + m.file, m.label, m.available !== false]);
+  const locals = (c.localModels || [{ file: c.localModel, label: "Hunyuan-MT-7B" + t("live.localTag") }]).map((m) => ["local:" + m.file, m.label, m.available !== false]);
   const opts = [["openai", "GPT-6 Luna（OpenAI）", c.hasOpenaiKey], ...locals, ["claude", "Claude Haiku 5.5", c.hasAnthropicKey]];
   const cur = c.provider === "local" ? "local:" + c.localModel : c.provider;
   $("#selProv").innerHTML = opts.filter(([v, , ok]) => ok || v === cur).map(([v, t]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${t}</option>`).join("");
 }
 $("#selProv").onchange = async () => {
   const [provider, localModel] = $("#selProv").value.split(":");
-  const c = await api("/api/config", { method: "POST", body: localModel ? { provider, localModel } : { provider } }).catch((e) => (status("⚠ " + e.message, true), null));
-  if (c) { zhOn = c.hasKey; status(c.provider === "local" ? "本地模型啟動中（首次約數秒）…" : ""); if (c.provider === "local") setTimeout(() => status(""), 6000); }
+  const c = await api("/api/config", { method: "POST", body: localModel ? { provider, localModel } : { provider } }).catch((e) => (status("⚠ " + serverMsg(e.message), true), null));
+  if (c) { zhOn = c.hasKey; status(c.provider === "local" ? t("live.localStarting") : ""); if (c.provider === "local") setTimeout(() => status(""), 6000); }
 };
 
 // ---------- WebSocket（斷線自動重連，期間音訊先排隊） ----------
@@ -129,22 +131,22 @@ function connect() {
     else if (m.type === "zh") setZh(m.i, m.text, m.ms);
     else if (m.type === "resume") { m.lines.forEach((l) => (!lines[l.i] || lines[l.i].en !== l.en) && addLine(l)); if (m.sec && !sentSec) baseSec = m.sec; }
     else if (m.type === "stopped") onStopped();
-    else if (m.type === "error") status("⚠ " + m.message, true);
+    else if (m.type === "error") status("⚠ " + serverMsg(m.message), true);
   };
-  ws.onclose = () => { if (!stopped) { status("連線中斷，重新連線中…（音訊已暫存）", true); setTimeout(connect, 1000); } };
+  ws.onclose = () => { if (!stopped) { status(t("live.reconnecting"), true); setTimeout(connect, 1000); } };
 }
 
 // ---------- 錄音（只用 MacBook 內建麥克風） ----------
 let src = null, micLabel = "", silent = { n: 0, peak: 0, done: false }, reacquiring = false;
 const MIC_ERR = {
-  NoBuiltin: "找不到 MacBook 內建麥克風（本程式只使用內建麥克風）",
-  NotAllowedError: "麥克風許可權被拒絕：請點 Chrome 網址列左側的圖示 → 允許麥克風；併到 macOS「系統設定 → 隱私與安全性 → 麥克風」開啟 Google Chrome，然後重新整理本頁",
-  SecurityError: "麥克風許可權被拒絕：請點 Chrome 網址列左側的圖示 → 允許麥克風",
-  NotReadableError: "麥克風被其他程式佔用（例如 Zoom/FaceTime），請關閉後再試",
-  AbortError: "麥克風被其他程式佔用（例如 Zoom/FaceTime），請關閉後再試",
-  NotFoundError: "找不到 MacBook 內建麥克風",
-  OverconstrainedError: "找不到 MacBook 內建麥克風",
-  Worklet: "音訊處理模組載入失敗，請重新整理頁面再試",
+  NoBuiltin: t("mic.noBuiltin"),
+  NotAllowedError: t("mic.deniedMac"),
+  SecurityError: t("mic.deniedShort"),
+  NotReadableError: t("mic.busyP"),
+  AbortError: t("mic.busyP"),
+  NotFoundError: t("mic.noBuiltinShort"),
+  OverconstrainedError: t("mic.noBuiltinShort"),
+  Worklet: t("mic.worklet"),
 };
 // 取得內建麥克風（藍牙/系統預設一律不用）；藍牙切換時 macOS 可能要好幾秒，不設逾時
 async function openBuiltin() {
@@ -161,16 +163,16 @@ function attach(s) {
   src?.disconnect(); stream = s;
   src = ctx.createMediaStreamSource(s); src.connect(node);
   silent = { n: 0, peak: 0, done: false };
-  s.getAudioTracks()[0].addEventListener("ended", () => { if (recording && !stopping) reacquire("麥克風中斷"); });
+  s.getAudioTracks()[0].addEventListener("ended", () => { if (recording && !stopping) reacquire(t("mic.interrupted")); });
 }
 // 錄音中麥克風中斷：重新開啟內建麥克風，沿用同一個 session / WebSocket
 async function reacquire(why) {
   if (reacquiring) return; reacquiring = true;
   stream?.getTracks().forEach((t) => t.stop());
   for (let k = 0; recording && !stopping; k++) {
-    status(`⚠ ${why}，正在重新開啟內建麥克風…`, true);
-    try { attach(await openBuiltin()); status("✓ 已重新開啟內建麥克風，錄音繼續"); setTimeout(() => status(""), 4000); break; }
-    catch (e) { status(`⚠ ${MIC_ERR[e.name] || e.message}（${e.name}），2 秒後重試…`, true); await new Promise((r) => setTimeout(r, 2000)); }
+    status("⚠ " + t("mic.reopening", { why }), true);
+    try { attach(await openBuiltin()); status("✓ " + t("mic.reopened")); setTimeout(() => status(""), 4000); break; }
+    catch (e) { status("⚠ " + t("mic.retrying", { msg: MIC_ERR[e.name] || e.message, name: e.name }), true); await new Promise((r) => setTimeout(r, 2000)); }
   }
   reacquiring = false;
 }
@@ -181,15 +183,15 @@ function checkSilence(buf) {
   if (++silent.n < 30) return;
   silent.done = true;
   if (silent.peak <= 2) {
-    $("#status").innerHTML = `⚠ 這個麥克風沒有聲音（${esc(micLabel)}） <button id="bReMic">重新開啟內建麥克風</button>`;
+    $("#status").innerHTML = `⚠ ${esc(t("mic.silent", { label: micLabel }))} <button id="bReMic">${t("mic.reopen")}</button>`;
     $("#status").classList.add("warn");
-    $("#bReMic").onclick = () => reacquire("重新開啟");
+    $("#bReMic").onclick = () => reacquire(t("mic.reopenWhy"));
   }
 }
 function ovMsg(t) { $("#ovText").textContent = t; }
 async function start() {
-  $("#ovGo").disabled = true; $("#ovGo").textContent = "● 開始錄音";
-  ovMsg("正在開啟麥克風…（藍牙裝置切換時可能要幾秒）");
+  $("#ovGo").disabled = true; $("#ovGo").textContent = t("live.go");
+  ovMsg(t("mic.openingP"));
   try {
     // 在點選當下建立並 resume AudioContext（瀏覽器要求使用者手勢）
     if (!ctx || ctx.state === "closed") { ctx = new AudioContext({ sampleRate: 16000 }); node = null; }
@@ -216,9 +218,9 @@ async function start() {
   } catch (e) {
     stream?.getTracks().forEach((t) => t.stop());
     $("#ov").classList.add("show"); $("#ovGo").disabled = false;
-    if (e.name === "NeedGesture") { ovMsg("請再按一次開始"); return; }
-    if (e.name === "NoBuiltin" || e.name === "NotFoundError" || e.name === "OverconstrainedError") $("#ovGo").textContent = "↻ 重試";
-    ovMsg(`⚠ ${MIC_ERR[e.name] || "無法使用麥克風：" + e.message}（${e.name || "Error"}）`);
+    if (e.name === "NeedGesture") { ovMsg(t("live.pressAgain")); return; }
+    if (e.name === "NoBuiltin" || e.name === "NotFoundError" || e.name === "OverconstrainedError") $("#ovGo").textContent = t("live.retry");
+    ovMsg(`⚠ ${MIC_ERR[e.name] || t("mic.cannotUse", { msg: e.message })}（${e.name || "Error"}）`);
   }
 }
 document.addEventListener("visibilitychange", async () => { if (recording && document.visibilityState === "visible") try { wakeLock = await navigator.wakeLock.request("screen"); } catch {} });
@@ -228,7 +230,7 @@ $("#ovGo").onclick = start;
 let stopped = false;
 $("#bStop").onclick = async () => {
   stopping = true; recording = false;
-  $("#bStop").disabled = true; $("#bStop").textContent = "收尾中…";
+  $("#bStop").disabled = true; $("#bStop").textContent = t("live.finishing");
   stream?.getTracks().forEach((t) => t.stop()); await ctx?.close().catch(() => {});
   wakeLock?.release().catch(() => {});
   $("#timer").style.display = "none";
@@ -246,20 +248,20 @@ window.addEventListener("beforeunload", (e) => { if (recording) { e.preventDefau
 // ---------- 啟動 ----------
 (async () => {
   applyView();
-  try { meta = await api(`/api/sessions/${id}`); } catch { $("#ovTitle").textContent = "找不到這堂課"; $("#ovGo").hidden = true; $("#ov").classList.add("show"); return; }
+  try { meta = await api(`/api/sessions/${id}`); } catch { $("#ovTitle").textContent = t("session.notFound"); $("#ovGo").hidden = true; $("#ov").classList.add("show"); return; }
   if (meta.status === "done") return (location.href = "/session.html?id=" + id);
-  document.title = `● ${meta.title} · 課堂逐字稿`;
+  document.title = `● ${meta.title} · ${t("app.name")}`;
   $("#title").textContent = meta.title; $("#meta").innerHTML = `<span class="chip sm">${esc(meta.course)}</span>`;
   (meta.lines || []).forEach(addLine);
   const st = await api("/api/status").catch(() => ({}));
   zhOn = !!st.translate?.hasKey;
   fillProv(st.translate || {});
-  if (st.translate?.fallbackNote) status("⚠ " + st.translate.fallbackNote, true);
-  if (!st.whisperReady) status("轉寫引擎載入中…（音訊會先排隊）", true);
+  if (st.translate?.fallbackNote) status("⚠ " + serverMsg(st.translate.fallbackNote), true);
+  if (!st.whisperReady) status(t("live.engineLoading"), true);
   else status("");
   connect();
   if (P.get("autostart")) { history.replaceState(null, "", "?id=" + id); await start(); }
-  else { $("#ovTitle").textContent = meta.lines?.length ? "繼續錄音" : "準備開始"; $("#ov").classList.add("show"); }
+  else { $("#ovTitle").textContent = t(meta.lines?.length ? "live.resume" : "live.ready"); $("#ov").classList.add("show"); }
 })();
 </script>
 </body>

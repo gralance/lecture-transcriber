@@ -18,6 +18,7 @@ const COPIES = [
   ["lib/table-sort.js", "public/table-sort.js", "web/js/table-sort.js"],
   ["public/virtual-table.js", "web/js/virtual-table.js"],
   ["public/tag-picker.js", "web/js/tag-picker.js"],
+  ["public/i18n.js", "web/js/i18n.js"],
 ];
 for (const [first, ...others] of COPIES) {
   for (const other of others) {

@@ -17,14 +17,14 @@ export function tagsByRecentUse(sessions) {
  * root: 容器元素；tags: 標籤（已排好序）；selected: 預選的標籤
  * 回傳 { get value() }：目前選取的標籤（"" = 沒選）
  */
-export function createTagPicker(root, { tags, selected = "", placeholder = "新標籤名稱" }) {
+export function createTagPicker(root, { tags, selected = "", placeholder = "新標籤名稱", addLabel = "＋ 新標籤" }) {
   let all = [...tags], value = selected && all.includes(selected) ? selected : selected || "";
   if (value && !all.includes(value)) all.unshift(value);
 
   function render() {
     root.className = "tag-picker";
     root.innerHTML = all.map((t) => `<button type="button" class="chip${t === value ? " on" : ""}" data-tag="${escapeHtml(t)}" aria-pressed="${t === value}">${escapeHtml(t)}</button>`).join("")
-      + `<button type="button" class="chip add" data-add>＋ 新標籤</button>`;
+      + `<button type="button" class="chip add" data-add>${escapeHtml(addLabel)}</button>`;
   }
   function showNewTagInput() {
     const input = Object.assign(document.createElement("input"), { className: "chip-input", placeholder, enterKeyHint: "done" });

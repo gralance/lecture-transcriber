@@ -1,5 +1,6 @@
 // OpenAI 遠端 API（瀏覽器直連；api.openai.com 對這些端點允許 CORS）
 import { getKey } from './common.js';
+import { t } from './i18n.js';
 const API = 'https://api.openai.com/v1';
 export const TRANSCRIBE_MODEL = 'gpt-live-transcribe';
 export const TRANSLATE_MODEL = 'gpt-6-luna';
@@ -11,7 +12,7 @@ async function err(r) {
 
 /** 用使用者的 key 換一個短期的 client secret（只給 WebSocket 連線用，key 本身不放進 WebSocket） */
 export async function createTranscriptionSecret() {
-  const key = getKey(); if (!key) throw Object.assign(new Error('尚未設定 OpenAI API key'), { name: 'NoKey' });
+  const key = getKey(); if (!key) throw Object.assign(new Error(t('mic.noKeyW')), { name: 'NoKey' });
   const r = await fetch(`${API}/realtime/client_secrets`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
@@ -37,7 +38,7 @@ let noEffort = false; // 若模型不接受 reasoning_effort（400），之後�
 const SYS = '你是專業口譯。把使用者給的英文課堂句子翻成自然、精確的繁體中文（台灣用語）。專有名詞可在括號保留英文。只輸出譯文，不要解釋。';
 /** 翻譯一句（非串流，完成後一次回傳） */
 export async function translate(en, context = '') {
-  const key = getKey(); if (!key) throw Object.assign(new Error('尚未設定 OpenAI API key'), { name: 'NoKey' });
+  const key = getKey(); if (!key) throw Object.assign(new Error(t('mic.noKeyW')), { name: 'NoKey' });
   const body = (effort) => JSON.stringify({
     model: TRANSLATE_MODEL,
     ...(effort ? { reasoning_effort: 'none' } : {}),
