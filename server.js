@@ -46,7 +46,11 @@ function startWhisper() {
   const poll = setInterval(async () => {
     try { const r = await fetch(`http://127.0.0.1:${WPORT}/health`); if (r.ok) { whisperReady = true; clearInterval(poll); console.log("[whisper] 模型已就緒"); warmup(); } } catch {}
   }, 500);
-  p.on("exit", (c) => { clearInterval(poll); whisperReady = false; if (shuttingDown) return; console.error(`[whisper] 結束 (${c})，3 秒後重啟`); setTimeout(startWhisper, 3000); });
+  // 找不到執行檔等啟動失敗會發 error（不一定有 exit）；沒有監聽的話整個伺服器會崩潰
+  let restarted = false;
+  const restart = (why) => { clearInterval(poll); whisperReady = false; if (shuttingDown || restarted) return; restarted = true; console.error(`[whisper] ${why}，3 秒後重啟`); setTimeout(startWhisper, 3000); };
+  p.on("error", (e) => restart(`無法啟動：${e.message}`));
+  p.on("exit", (c) => restart(`結束 (${c})`));
 }
 let whisperProc, shuttingDown = false;
 const shutdown = () => { shuttingDown = true; try { whisperProc?.kill(); } catch {} process.exit(0); }; // exit 時也會關掉 llama-server
@@ -298,7 +302,7 @@ async function finalize(dir, seconds) {
   const pcm = path.join(dir, "audio.pcm");
   if (fs.existsSync(pcm) && fs.statSync(pcm).size > 0) {
     await new Promise((res) => execFile("ffmpeg", ["-y", "-loglevel", "error", "-f", "s16le", "-ar", String(RATE), "-ac", "1", "-i", pcm, "-c:a", "aac", "-b:a", "64k", path.join(dir, "audio.m4a")],
-      (err) => { if (!err) fs.unlinkSync(pcm); else console.error("[ffmpeg]", err.message); res(); }));
+      (err) => { if (err) console.error("[ffmpeg]", err.message); else fs.rmSync(pcm, { force: true }); res(); }));
   }
 }
 
