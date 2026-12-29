@@ -114,7 +114,10 @@ function send(m) { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); }
 function connect() {
   ws = new WebSocket(`ws://${location.host}/live?id=${id}`);
   ws.binaryType = "arraybuffer";
-  ws.onopen = () => { status(""); while (queue.length && ws.readyState === 1) ws.send(queue.shift()); };
+  ws.onopen = () => {
+    status(""); while (queue.length && ws.readyState === 1) ws.send(queue.shift());
+    if (stopping && !stopped) send({ type: "stop" }); // 按「結束」時剛好斷線：重連後補送，否則會一直停在「收尾中…」
+  };
   ws.onmessage = (ev) => {
     const m = JSON.parse(ev.data);
     if (m.type === "partial") { $("#pen").textContent = m.text; if (!m.text) $("#pzh").textContent = ""; scroll(); }
