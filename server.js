@@ -77,7 +77,7 @@ function createSession(ws, dir) {
 let liveSocket;
 // FastTranslate 擴充功能的本地翻譯（POST /api/ext/translate；另一個 llama-server 在 PORT+3）
 const extTranslate = createExtTranslate({
-  port: PORT + 3, mainLlama: llama, mainModelFile: () => getConfig().localModel,
+  port: PORT + 3,
   modelPath: (file) => path.resolve(DIR, "models", file),
 });
 const handleApi = createRoutes({
