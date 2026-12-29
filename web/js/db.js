@@ -23,9 +23,12 @@ export async function listSessions() {
 }
 export async function getSession(id) { return req((await store('sessions')).get(id)); }
 export async function putSession(s) { s.updatedAt = new Date().toISOString(); return req((await store('sessions', 'readwrite')).put(s)); }
+/** 逐字稿與錄音在同一個 transaction 裡刪除：不會只刪一半而留下佔空間的孤兒錄音 */
 export async function deleteSession(id) {
-  await req((await store('sessions', 'readwrite')).delete(id));
-  await req((await store('chunks', 'readwrite')).delete(IDBKeyRange.bound([id], [id, []])));
+  const tx = (await open()).transaction(['sessions', 'chunks'], 'readwrite');
+  tx.objectStore('sessions').delete(id);
+  tx.objectStore('chunks').delete(IDBKeyRange.bound([id], [id, []]));
+  return new Promise((res, rej) => { tx.oncomplete = () => res(); tx.onerror = tx.onabort = () => rej(tx.error); });
 }
 export async function putChunk(id, part, seq, blob) { return req((await store('chunks', 'readwrite')).put(blob, [id, part, seq])); }
 /** 取得某一段錄音（多個 Blob 合併） */

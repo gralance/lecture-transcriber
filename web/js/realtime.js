@@ -55,7 +55,8 @@ export class Transcriber {
   }
   send(m) {
     if (this.ws?.readyState === 1 && !this.queue.length) this.sendRaw(m);
-    else if (this.queue.length < 6000) this.queue.push(m); // 約 5 分鐘音訊
+    // 斷線太久時只丟音訊（約 5 分鐘上限）；commit / clear 一定保留，否則之後每段的時間都會錯位
+    else if (this.queue.length < 6000 || m.type !== 'input_audio_buffer.append') this.queue.push(m);
   }
   /** 收到一包 24k PCM16 */
   audio(pcm, rms) {
