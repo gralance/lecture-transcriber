@@ -19,6 +19,7 @@ import { createTranslator, toTaiwan } from "./lib/translate.js";
 import { isMostlyChinese, joinWords, startsCJK, endsCJK } from "./lib/lang.js";
 import { createLiveZh } from "./lib/live-zh.js";
 import { createLlama } from "./lib/llama.js";
+import { parseByteRange, isInside } from "./lib/http-util.js";
 
 // 原子寫入；課堂資料夾若已被刪除（例如刪除課堂時背景翻譯還在寫），安靜略過而不是讓整個伺服器崩潰
 async function atomicWrite(f, data) {
@@ -360,7 +361,9 @@ const safe = (s) => String(s || "").replace(/[\/\\:*?"<>|]/g, "-").trim().slice(
 const idOf = (d) => Buffer.from(path.relative(ROOT, d)).toString("base64url");
 function dirOf(id) {
   const d = path.resolve(ROOT, Buffer.from(String(id), "base64url").toString());
-  if (!d.startsWith(ROOT + path.sep)) throw new Error("bad id");
+  // 只接受「課程/課堂」或「.trash/課堂」兩層，不能指到課程資料夾本身或更外面
+  const rel = path.relative(ROOT, d);
+  if (!isInside(ROOT, d) || rel.split(path.sep).length !== 2) throw new Error("bad id");
   return d;
 }
 
@@ -454,11 +457,12 @@ const server = http.createServer(async (req, res) => {
       if (m[2]) {
         const f = path.join(d, "audio.m4a");
         const st = await fsp.stat(f);
-        const range = req.headers.range?.match(/bytes=(\d+)-(\d*)/);
+        const range = parseByteRange(req.headers.range, st.size);
+        if (range?.invalid) { res.writeHead(416, { "content-range": `bytes */${st.size}` }); return res.end(); }
         if (range) {
-          const a = +range[1], z = range[2] ? +range[2] : st.size - 1;
-          res.writeHead(206, { "content-type": "audio/mp4", "content-range": `bytes ${a}-${z}/${st.size}`, "accept-ranges": "bytes", "content-length": z - a + 1 });
-          return fs.createReadStream(f, { start: a, end: z }).pipe(res);
+          const { start, end } = range;
+          res.writeHead(206, { "content-type": "audio/mp4", "content-range": `bytes ${start}-${end}/${st.size}`, "accept-ranges": "bytes", "content-length": end - start + 1 });
+          return fs.createReadStream(f, { start, end }).pipe(res);
         }
         res.writeHead(200, { "content-type": "audio/mp4", "content-length": st.size, "accept-ranges": "bytes" });
         return fs.createReadStream(f).pipe(res);
@@ -495,8 +499,9 @@ const server = http.createServer(async (req, res) => {
       }
     }
     // 靜態檔案
-    let f = path.join(DIR, "public", u.pathname === "/" ? "index.html" : u.pathname);
-    if (!f.startsWith(path.join(DIR, "public"))) return json(res, 403, {});
+    const pub = path.join(DIR, "public");
+    let f = path.join(pub, u.pathname === "/" ? "index.html" : decodeURIComponent(u.pathname));
+    if (!isInside(pub, f)) return json(res, 403, {});
     if (!path.extname(f)) f += ".html";
     const data = await fsp.readFile(f);
     res.writeHead(200, { "content-type": MIME[path.extname(f)] || "application/octet-stream" });
