@@ -32,7 +32,7 @@ export function md(src) {
 // Chrome 内建翻译（en → 繁体中文）。需 Chrome 138+
 // 先试 zh-Hant；不支持时改用 zh（简体）再经 OpenCC 转成台湾繁体
 let tw = null;
-async function toTW() { tw ??= import("/vendor/opencc-cn2t.js").then((m) => m.Converter({ from: "cn", to: "tw" })); return tw; }
+async function toTW() { tw ??= import("/vendor/opencc-cn2t.js").then((m) => m.Converter({ from: "cn", to: "twp" })); return tw; }
 export async function makeTranslator(onStatus = () => {}) {
   if (!("Translator" in self)) throw new Error("此浏览器不支持内建翻译，请更新 Chrome");
   for (const target of ["zh-Hant", "zh"]) {
