@@ -27,6 +27,7 @@ const sess = await (await fetch(`${BASE}/api/sessions`, { method: "POST", body: 
 const ws = new WebSocket(`ws://127.0.0.1:${PORT}/live?id=${sess.id}`);
 await new Promise((r) => ws.on("open", r));
 const finals = []; let partial = "", t0 = 0; const firstSeen = []; const inf = [];
+const zhT = new Map(); // i -> { fin, first, done }（中文：句子确认 → 第一个字 → 整句）
 const update = () => {
   const words = norm(finals.join(" ") + " " + partial);
   const now = (performance.now() - t0) / 1000;
@@ -40,7 +41,8 @@ let done;
 ws.on("message", (d) => {
   const m = JSON.parse(String(d));
   if (m.type === "partial") { partial = m.text; if (m.ms) inf.push(m.ms); update(); }
-  if (m.type === "final") { finals.push(m.line.en); partial = ""; update(); }
+  if (m.type === "final") { finals.push(m.line.en); partial = ""; update(); zhT.set(m.line.i, { fin: performance.now() }); }
+  if (m.type === "zh-partial" || m.type === "zh") { const z = zhT.get(m.i); if (z) { z.first ??= performance.now(); if (m.type === "zh") { z.done = performance.now(); z.zh = m.text; } } }
   if (m.type === "stopped") done();
 });
 const CH = 1600; t0 = performance.now();
@@ -52,6 +54,7 @@ for (let i = 0; i < pcm.length; i += CH) {
 await new Promise((r) => setTimeout(r, 2500));
 ws.send(JSON.stringify({ type: "stop" }));
 await new Promise((r) => (done = r));
+for (let k = 0; k < 100 && [...zhT.values()].some((z) => !z.done); k++) await new Promise((r) => setTimeout(r, 100)); // 等最后几句翻完
 ws.close();
 await fetch(`${BASE}/api/sessions/${sess.id}`, { method: "DELETE" });
 
@@ -67,4 +70,9 @@ const D = Array.from({ length: ref2.length + 1 }, (_, i) => [i]);
 for (let j = 1; j <= hyp.length; j++) D[0][j] = j;
 for (let i = 1; i <= ref2.length; i++) for (let j = 1; j <= hyp.length; j++) D[i][j] = Math.min(D[i - 1][j] + 1, D[i][j - 1] + 1, D[i - 1][j - 1] + (ref2[i - 1] === hyp[j - 1] ? 0 : 1));
 console.log(`与离线整段转写的差异 WER：${((D[ref2.length][hyp.length] / ref2.length) * 100).toFixed(1)}%`);
-console.log("--- 最终逐字稿 ---\n" + finals.join("\n"));
+const zs = [...zhT.values()].filter((z) => z.done);
+if (zs.length) {
+  const ff = zs.map((z) => z.first - z.fin).sort((a, b) => a - b), fd2 = zs.map((z) => z.done - z.fin).sort((a, b) => a - b);
+  console.log(`中文（${zs.length}/${zhT.size} 句，ms，相对英文句子确认）：第一个字 中位 ${q(ff, .5).toFixed(0)} P90 ${q(ff, .9).toFixed(0)}；整句 中位 ${q(fd2, .5).toFixed(0)} P90 ${q(fd2, .9).toFixed(0)}`);
+}
+console.log("--- 最终逐字稿 ---\n" + finals.map((t, n) => t + (zhT.get(n)?.zh ? "\n  " + zhT.get(n).zh : "")).join("\n"));
