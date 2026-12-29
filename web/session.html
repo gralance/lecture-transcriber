@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<title>課堂逐字稿</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="page">
+  <div class="bar">
+    <a href="index.html" class="ghost" title="回首頁">←</a>
+    <div class="ttl"><div class="title" id="title" title="點一下改名" style="cursor:text">…</div><div class="meta" id="meta"></div></div>
+    <div class="tools">
+      <button id="bStars" title="只顯示標記重點的句子">⭐<span class="hide-sm"> 只看重點</span></button>
+      <button id="bSmall">A-</button><button id="bBig">A+</button>
+      <button id="bZh">中文：開</button>
+      <button id="bFill" hidden title="把還沒有中文的句子翻譯完">補翻譯</button>
+      <button class="primary" id="bExp">⬇ 匯出</button>
+      <button class="ghost" id="bDel" title="刪除這堂課">🗑</button>
+    </div>
+  </div>
+  <div class="status" id="status"></div>
+  <div class="tx clickable" id="tx"><div class="tx-inner" id="list"></div></div>
+  <div class="player" id="player">
+    <span class="hint" id="partInfo"></span>
+    <audio id="audio" controls preload="metadata" playsinline></audio>
+    <select id="rate"><option>0.75</option><option selected>1</option><option>1.25</option><option>1.5</option><option>2</option></select>
+  </div>
+</div>
+<script type="module">
+import { $, esc, hms, dateStr } from './js/common.js';
+import { getSession, putSession, deleteSession, getPartBlob } from './js/db.js';
+import { openExport } from './js/export-dialog.js';
+import { TranslateQueue } from './js/translate-queue.js';
+const qs = new URLSearchParams(location.search), id = qs.get('id');
+let S, showZh = localStorage.showZh !== '0', fs = +localStorage.fs || 18, onlyStars = false, cur = -1;
+const audio = $('#audio');
+const status = (t, w) => { $('#status').textContent = t || ''; $('#status').classList.toggle('warn', !!w); };
+
+function render() {
+  const ls = onlyStars ? S.lines.filter((l) => l.star) : S.lines;
+  $('#list').innerHTML = ls.length ? ls.map((l) => `<div class="ln${l.star ? ' star' : ''}" data-i="${l.i}">
+    <div class="t">${hms(l.start)}</div><div class="c"><div class="en">${esc(l.en)}</div><div class="zh">${esc(l.zh)}</div></div>
+    <button class="ghost sbtn" title="標記 / 取消重點">⭐</button></div>`).join('')
+    : `<div class="empty">${onlyStars ? '沒有標記重點的句子' : '沒有逐字稿內容'}</div>`;
+  cur = -1; fillBtn();
+}
+function applyView() {
+  $('#tx').style.setProperty('--fs', fs + 'px'); $('#tx').classList.toggle('hide-zh', !showZh);
+  $('#bZh').textContent = '中文：' + (showZh ? '開' : '關'); $('#bStars').classList.toggle('primary', onlyStars);
+}
+$('#bSmall').onclick = () => { fs = Math.max(13, fs - 1); localStorage.fs = fs; applyView(); };
+$('#bBig').onclick = () => { fs = Math.min(32, fs + 2); localStorage.fs = fs; applyView(); };
+$('#bZh').onclick = () => { showZh = !showZh; localStorage.showZh = showZh ? '1' : '0'; applyView(); };
+$('#bStars').onclick = () => { onlyStars = !onlyStars; applyView(); render(); };
+$('#bExp').onclick = () => openExport(S);
+$('#bDel').onclick = async () => { if (confirm(`刪除「${S.title}」？（逐字稿與錄音都會刪除，無法復原）`)) { await deleteSession(id); location.href = 'index.html'; } };
+$('#title').onclick = async () => {
+  const t = prompt('新名稱', S.title); if (!t || t.trim() === S.title) return;
+  S.title = t.trim(); await putSession(S); $('#title').textContent = S.title; document.title = S.title + ' · 課堂逐字稿';
+};
+
+// ---------- 播放（錄音可能分成多段 part：暫停後繼續會產生新的一段） ----------
+let partIdx = -1, urls = [];
+const parts = () => S.audioParts || [];
+const partAt = (t) => { let k = 0; parts().forEach((p, j) => { if (p.offset <= t + 0.01) k = j; }); return k; };
+async function loadPart(k) {
+  if (k === partIdx) return true;
+  if (!urls[k]) { const b = await getPartBlob(id, k, parts()[k].mime); if (!b) return false; urls[k] = URL.createObjectURL(b); }
+  partIdx = k; audio.src = urls[k];
+  await new Promise((r) => { audio.addEventListener('loadedmetadata', r, { once: true }); audio.addEventListener('error', r, { once: true }); audio.load(); });
+  audio.playbackRate = +$('#rate').value;
+  $('#partInfo').textContent = parts().length > 1 ? `第 ${k + 1}/${parts().length} 段` : '';
+  return true;
+}
+const timeline = () => (parts()[partIdx]?.offset || 0) + audio.currentTime;
+async function seek(t, play = true) {
+  if (!parts().length) return;
+  const k = partAt(t);
+  if (!(await loadPart(k))) return status('找不到這一段錄音', true);
+  audio.currentTime = Math.max(0, t - parts()[k].offset);
+  if (play) audio.play().catch(() => {});
+}
+audio.addEventListener('ended', async () => { if (partIdx + 1 < parts().length) { await loadPart(partIdx + 1); audio.play().catch(() => {}); } });
+audio.addEventListener('timeupdate', () => {
+  const t = timeline();
+  let k = -1; for (const l of S.lines) { if (l.start <= t + 0.05) k = l.i; else break; }
+  if (k === cur) return;
+  document.querySelector('.ln.cur')?.classList.remove('cur');
+  const el = document.querySelector(`.ln[data-i="${k}"]`);
+  if (el) { el.classList.add('cur'); if (!audio.paused) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  cur = k;
+});
+$('#rate').onchange = () => (audio.playbackRate = +$('#rate').value);
+$('#list').addEventListener('click', async (e) => {
+  const ln = e.target.closest('.ln'); if (!ln) return;
+  const l = S.lines[+ln.dataset.i];
+  if (e.target.closest('.sbtn')) { l.star = !l.star; ln.classList.toggle('star', l.star); await putSession(S); return; }
+  seek(l.start);
+});
+document.addEventListener('keydown', (e) => {
+  if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  if (e.code === 'Space') { e.preventDefault(); audio.paused ? audio.play() : audio.pause(); }
+});
+
+// ---------- 補翻譯 ----------
+const missing = () => S.lines.filter((l) => l.en && !l.zh);
+function fillBtn() { const n = missing().length; $('#bFill').hidden = !n; $('#bFill').textContent = `補翻譯（${n}）`; }
+$('#bFill').onclick = async () => {
+  $('#bFill').disabled = true;
+  const tq = new TranslateQueue({
+    onDone: (l, zh) => { l.zh = zh; const el = document.querySelector(`.ln[data-i="${l.i}"] .zh`); if (el) el.textContent = zh; putSession(S); status(`翻譯中…（剩 ${missing().length} 句）`); },
+    onError: (e, fatal) => status('⚠ ' + (fatal ? 'API key 無效或未設定' : e.message), true),
+  });
+  for (const l of missing()) tq.add(l, S.lines[l.i - 1]?.en || '');
+  await tq.idle(10 * 60 * 1000);
+  $('#bFill').disabled = false; fillBtn(); if (!missing().length) status('✓ 翻譯完成');
+};
+
+(async () => {
+  applyView();
+  S = await getSession(id);
+  if (!S) { $('#list').innerHTML = '<div class="empty">找不到這堂課</div>'; $('#player').hidden = true; return; }
+  if (S.status === 'recording') {
+    // 錄音頁被關掉：標為已中斷，內容照樣可看
+    S.status = 'interrupted'; await putSession(S);
+  }
+  document.title = S.title + ' · 課堂逐字稿';
+  $('#title').textContent = S.title;
+  $('#meta').textContent = [S.course, dateStr(S.createdAt), hms(S.duration)].filter(Boolean).join(' · ');
+  render();
+  if (!parts().length) $('#player').innerHTML = '<span class="hint">（沒有錄音檔）</span>';
+  else await loadPart(0);
+  // 從搜尋結果進來：跳到該句並高亮
+  if (qs.has('i') || qs.has('t')) {
+    const t = +qs.get('t') || 0;
+    const l = S.lines.find((x) => x.i === +qs.get('i')) || S.lines.reduce((a, x) => (x.start <= t + 0.05 ? x : a), S.lines[0]);
+    const el = l && document.querySelector(`.ln[data-i="${l.i}"]`);
+    if (el) { el.classList.add('hl'); el.scrollIntoView({ block: 'center' }); setTimeout(() => el.classList.remove('hl'), 6000); }
+    if (l && parts().length) seek(l.start, false);
+  }
+})();
+</script>
+</body>
+</html>
