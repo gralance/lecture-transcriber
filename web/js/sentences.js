@@ -5,7 +5,7 @@ const ABBR = /\b(?:e\.g|i\.e|etc|vs|Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|No|Fig|Eq|approx|
 export function splitSentences(text) {
   const out = [];
   let start = 0;
-  const re = /[.!?。！？]+["'”’)\]]*(?=\s+|$)/g;
+  const re = /[.!?]+["'”’)\]]*(?=\s+|$)|[。！？]+[」』”’)]*/g; // 中文句號後面不一定有空格
   let m;
   while ((m = re.exec(text))) {
     const end = m.index + m[0].length;

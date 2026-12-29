@@ -21,7 +21,8 @@ export async function createTranscriptionSecret() {
         type: 'transcription',
         audio: { input: {
           format: { type: 'audio/pcm', rate: 24000 },
-          transcription: { model: TRANSCRIBE_MODEL, languages: ['en'], prompt: 'A university lecture in English.' },
+          // 設定「語言」：只聽英文（預設）固定 en；自動多語言則不指定語言，由模型自行判斷
+          transcription: localStorage.lang === 'auto' ? { model: TRANSCRIBE_MODEL, prompt: 'A university lecture.' } : { model: TRANSCRIBE_MODEL, languages: ['en'], prompt: 'A university lecture in English.' },
           turn_detection: null, // gpt-live-transcribe 需要 null；由瀏覽器端 VAD 決定何時 commit
           noise_reduction: { type: 'far_field' },
         } },

@@ -40,3 +40,13 @@ test("舊格式相容：bilingual-md 與無 opts 的 srt", async () => {
   assert.equal(b.filename, "BIO - Week 1.zh-en.md"); assert.match(b.data, /> 大家好。/);
   assert.match((await exportSession(dir, "srt")).data, /Hello class\.\n大家好。/);
 });
+
+test("原文是中文的句子（lang:zh）在各語言選項都只出現一次", async () => {
+  const d2 = fs.mkdtempSync(path.join(os.tmpdir(), "exp-"));
+  fs.writeFileSync(path.join(d2, "meta.json"), "{}");
+  fs.writeFileSync(path.join(d2, "transcript.json"), JSON.stringify({ lines: [{ i: 0, start: 0, end: 1, en: "我們來談熵。", zh: "我們來談熵。", lang: "zh" }] }));
+  for (const lang of ["en", "zh", "both"]) {
+    const e = await exportSession(d2, "txt", { lang, timestamps: false });
+    assert.equal(String(e.data).split("我們來談熵。").length - 1, 1, lang);
+  }
+});

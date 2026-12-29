@@ -15,7 +15,8 @@ import { refineSession } from "./lib/refine.js";
 import { exportSession } from "./lib/export.js";
 import { searchAll } from "./lib/search.js";
 import { getConfig, saveConfig, publicConfig } from "./lib/config.js";
-import { createTranslator } from "./lib/translate.js";
+import { createTranslator, toTaiwan } from "./lib/translate.js";
+import { isMostlyChinese, joinWords, startsCJK, endsCJK } from "./lib/lang.js";
 import { createLiveZh } from "./lib/live-zh.js";
 import { createLlama } from "./lib/llama.js";
 
@@ -68,7 +69,7 @@ async function whisper(int16, prompt) {
   fd.append("file", new Blob([wav(int16)], { type: "audio/wav" }), "a.wav");
   fd.append("response_format", "verbose_json");
   fd.append("temperature", "0");
-  fd.append("language", "en");
+  fd.append("language", getConfig().language === "auto" ? "auto" : "en"); // 設定「語言」：只聽英文（預設）/ 自動多語言
   if (prompt) fd.append("prompt", prompt);
   // 關鍵加速：encoder 只算實際音長，不補滿 30 秒（1500 = 30 秒）。
   // 太小會讓 Whisper 幻覺、無限重複，實測下限 512（約 10 秒）才穩。
@@ -83,7 +84,8 @@ async function whisper(int16, prompt) {
     for (const w of s.words || []) {
       const t = String(w.word ?? "");
       if (!t.trim() || /^\s*\[/.test(t)) continue;
-      if (words.length && !/^\s/.test(t)) { const p = words.at(-1); p.text += t; p.end = +w.end; }
+      // 開頭沒空格的 token 併到前一個詞；但中文字各自成詞（中文沒有空格，否則整句會變一個詞）
+      if (words.length && !/^\s/.test(t) && !(startsCJK(t) && endsCJK(words.at(-1).text))) { const p = words.at(-1); p.text += t; p.end = +w.end; }
       else words.push({ text: t.trim(), start: +w.start, end: +w.end });
     }
   }
@@ -93,8 +95,8 @@ async function whisper(int16, prompt) {
 // Whisper 在靜音上常見的幻覺句
 const HALLU = /^(\[.*\]|\(.*\)|thank you\.?|thanks for watching!?|you|bye\.?|hmm+\.?|um+\.?|uh+\.?|\.+|♪+)$/i;
 const rms = (a, from = 0) => { let s = 0, n = 0; for (let i = Math.max(0, from); i < a.length; i++) { s += a[i] * a[i]; n++; } return n ? Math.sqrt(s / n) / 32768 : 0; };
-const key = (w) => w.text.toLowerCase().replace(/[^a-z0-9]/g, "");
-const ENDS = /[.?!]["')]?$/;
+const key = (w) => w.text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""); // 保留中文等非拉丁字（否則中文詞都變成空字串而被當成相同）
+const ENDS = /(?:[.?!]["')]?|[。？！][」』]?)$/;
 // 同一段話重複 3 次以上 → 視為幻覺
 const looped = (ws) => { const t = ws.map(key).join(" "); return /(\b.{6,}?\b)( \1){2,}/.test(t); };
 
@@ -135,6 +137,7 @@ function partialZh(dir, i, en, text) {
   if (l && l.en === en && !l.zh && getConfig().liveZh !== false) s.send({ type: "zh-partial", i, text });
 }
 function queueZh(dir, lines, l) {
+  if (l.lang === "zh") return false; // 原文就是中文
   const ctx = lines.slice(Math.max(0, l.i - 2), l.i).map((x) => x?.en);
   return tr.enqueue({ key: `${path.relative(ROOT, dir)}#${l.i}`, en: l.en, ctx, onPartial: (t) => partialZh(dir, l.i, l.en, t), onDone: (zh, ms) => applyZh(dir, l.i, l.en, zh, ms) });
 }
@@ -194,14 +197,16 @@ class LiveSession {
   }
   emitLine(ws) {
     if (!ws.length) return;
-    let en = ws.map((w) => w.text).join(" ").replace(/\s+([,.?!;:%])/g, "$1").replace(/\b(\w+) \1\b/gi, "$1");
+    let en = joinWords(ws.map((w) => w.text)).replace(/\b(\w+) \1\b/gi, "$1");
     en = en.charAt(0).toUpperCase() + en.slice(1);
     if (HALLU.test(en)) return;
     const line = { i: this.lines.length, start: ws[0].start, end: ws.at(-1).end, en, zh: "" };
+    // 自動多語言：講中文的句子直接顯示（轉臺灣繁體），不用翻譯；en 欄位存原文
+    if (isMostlyChinese(en)) { line.en = line.zh = toTaiwan(en); line.lang = "zh"; }
     this.lines.push(line);
     this.liveZh.reset();
     this.send({ type: "final", line });
-    queueZh(this.dir, this.lines, line); // 立刻送去翻譯（不等待）
+    if (line.lang !== "zh") queueZh(this.dir, this.lines, line); // 立刻送去翻譯（不等待）
     this.save();
   }
   confirm(ws) {
@@ -209,9 +214,12 @@ class LiveSession {
       this.cur.push(w); this.inWin.push(w); this.lastEnd = w.end;
       if (ENDS.test(w.text) || this.cur.length > 60) { this.emitLine(this.cur); this.cur = []; this.dropTo(w.end); this.inWin = []; }
     }
-    if (getConfig().liveZh !== false && this.cur.length) this.liveZh.update(this.partialText([]));
+    if (getConfig().liveZh !== false && this.cur.length) {
+      const en = this.partialText([]);
+      if (isMostlyChinese(en)) this.liveZh.reset(); else this.liveZh.update(en); // 講中文時不需要暫定譯文
+    }
   }
-  partialText(rest) { return [...this.cur, ...rest].map((w) => w.text).join(" ").replace(/\s+([,.?!;:%])/g, "$1"); }
+  partialText(rest) { const t = joinWords([...this.cur, ...rest].map((w) => w.text)); return isMostlyChinese(t) ? toTaiwan(t) : t; }
   async loop() {
     while (!this.closed) {
       const t0 = Date.now();

@@ -40,7 +40,7 @@ let S, showZh = localStorage.showZh !== "0", fs = +localStorage.fs || 17, onlySt
 function render() {
   const ls = onlyStars ? S.lines.filter((l) => l.star) : S.lines;
   $("#list").innerHTML = ls.length ? ls.map((l) => `<div class="ln${l.star ? " star" : ""}" data-i="${l.i}" data-s="${l.start}">
-    <div class="t">${hms(l.start)}</div><div class="c"><div class="en">${esc(l.en)}</div><div class="zh">${esc(l.zh)}</div></div>
+    <div class="t">${hms(l.start)}</div><div class="c"><div class="en">${esc(l.en)}</div>${l.lang === "zh" ? "" : `<div class="zh">${esc(l.zh)}</div>`}</div>
     <button class="ghost sbtn" title="標記 / 取消重點">⭐</button></div>`).join("")
     : `<div class="empty">${onlyStars ? "沒有標記重點的句子" : "沒有逐字稿內容"}</div>`;
   cur = -1;

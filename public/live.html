@@ -48,7 +48,7 @@ const status = (t, warn) => { if (!t && !zhOn) { t = NOKEY; warn = true; } $("#s
 function lineEl(l) {
   const d = document.createElement("div");
   d.className = "ln" + (l.star ? " star" : ""); d.dataset.i = l.i;
-  d.innerHTML = `<div class="t">${hms(l.start)}</div><div class="c"><div class="en">${esc(l.en)}</div><div class="zh ${l.zh ? "" : "wait"}">${!l.zh && zhOn ? "翻譯中…" : esc(l.zh || "")}</div></div><button class="ghost sbtn" title="標記重點">⭐</button>`;
+  d.innerHTML = `<div class="t">${hms(l.start)}</div><div class="c"><div class="en">${esc(l.en)}</div>${l.lang === "zh" ? "" : `<div class="zh ${l.zh ? "" : "wait"}">${!l.zh && zhOn ? "翻譯中…" : esc(l.zh || "")}</div>`}</div><button class="ghost sbtn" title="標記重點">⭐</button>`;
   return d;
 }
 function addLine(l) {

@@ -50,3 +50,7 @@ test('vad commits after speech then silence, clears pure silence, signals idle',
   assert.ok(r.includes('idle') && r.includes('clear'));
   assert.deepEqual(run(0.1, 15100).filter((x) => x === 'commit').length, 1); // 一直講話也會在 12–15 秒強制 commit
 });
+test('Chinese sentence punctuation splits without spaces', () => {
+  const r = splitSentences('我們今天談熵。這很重要！還有');
+  assert.deepEqual(r.map((x) => [x.text, x.complete]), [['我們今天談熵。', true], ['這很重要！', true], ['還有', false]]);
+});

@@ -70,3 +70,7 @@ node --test web/test/*.test.mjs   # 句子組裝、VAD、匯出（純邏輯，�
 - `js/realtime.js` Realtime 連線、重連、依 commit 順序組合結果；`js/vad.js` 瀏覽器端語音偵測（`gpt-live-transcribe` 不支援 server VAD，由瀏覽器決定何時 commit）
 - `js/sentences.js` 切句與時間估算，`js/openai.js` API 呼叫，`js/translate-queue.js` 翻譯佇列
 - `js/db.js` IndexedDB，`js/export.js` + `js/export-dialog.js` 匯出，`capture-worklet.js` 麥克風 → 24 kHz PCM16
+
+## 語言設定
+
+「⚙ 設定 → 語言」：**只聽英文**（預設，最穩）或 **自動多語言**。自動模式下，講中文的句子直接顯示（轉成臺灣繁體、不再翻譯，標記 `lang:"zh"`），其他語言照常翻成中文；匯出時中文原句在各語言選項都只輸出一次。

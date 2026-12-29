@@ -43,6 +43,10 @@ import { Assembler } from './js/sentences.js';
 import { TranslateQueue } from './js/translate-queue.js';
 import { createLiveZh } from './js/live-zh.js';
 import { translate } from './js/openai.js';
+import { isMostlyChinese, joinWords } from './js/lang.js';
+// 臺灣繁體轉換（只在自動多語言模式、第一次遇到中文時才從 CDN 載入；失敗就保留原文）
+let toTW = null;
+const loadTW = () => (toTW ||= import('https://cdn.jsdelivr.net/npm/opencc-js@1.4.2/dist/esm/cn2t.js').then((m) => m.Converter({ from: 'cn', to: 'twp' })).catch(() => (s) => s));
 
 const id = new URLSearchParams(location.search).get('id');
 let S, tr, ctx, stream, node, rec, wakeLock = null, part = -1, seq = 0, recording = false, stopping = false, chunkSaves = [];
@@ -57,12 +61,12 @@ const status = (t, warn) => { $('#status').textContent = t || ''; $('#status').c
 function lineEl(l) {
   const d = document.createElement('div');
   d.className = 'ln' + (l.star ? ' star' : ''); d.dataset.i = l.i;
-  d.innerHTML = `<div class="t">${hms(l.start)}</div><div class="c"><div class="en">${esc(l.en)}</div><div class="zh ${l.zh ? '' : 'wait'}">${l.zh ? esc(l.zh) : '翻譯中…'}</div></div><button class="ghost sbtn" title="標記重點">⭐</button>`;
+  d.innerHTML = `<div class="t">${hms(l.start)}</div><div class="c"><div class="en">${esc(l.en)}</div>${l.lang === 'zh' ? '' : `<div class="zh ${l.zh ? '' : 'wait'}">${l.zh ? esc(l.zh) : '翻譯中…'}</div>`}</div><button class="ghost sbtn" title="標記重點">⭐</button>`;
   return d;
 }
 function addLine(l) { $('#list').insertBefore(lineEl(l), $('#partial')); scroll(); }
 function setZh(l) { const el = document.querySelector(`.ln[data-i="${l.i}"] .zh`); if (el) { el.textContent = l.zh; el.classList.remove('wait'); } scroll(); }
-function showPartial() { $('#pen').textContent = [asm.pending, partial].filter(Boolean).join(' '); liveZh.update($('#pen').textContent); if (!$('#pen').textContent) $('#pzh').textContent = ''; $('#partial .t').textContent = $('#pen').textContent ? hms(curSec()) : ''; scroll(); }
+function showPartial() { $('#pen').textContent = [asm.pending, partial].filter(Boolean).join(' '); { const t = $('#pen').textContent; if (isMostlyChinese(t)) { liveZh.reset(); $('#pzh').textContent = ''; } else liveZh.update(t); } if (!$('#pen').textContent) $('#pzh').textContent = ''; $('#partial .t').textContent = $('#pen').textContent ? hms(curSec()) : ''; scroll(); }
 function scroll() { if (follow) $('#tx').scrollTop = $('#tx').scrollHeight; }
 $('#tx').addEventListener('scroll', () => { const t = $('#tx'); follow = t.scrollHeight - t.scrollTop - t.clientHeight < 80; $('#jump').classList.toggle('show', !follow); });
 $('#jump').onclick = () => { follow = true; scroll(); $('#jump').classList.remove('show'); };
@@ -98,6 +102,12 @@ function emit(sentences) {
   for (const s of sentences) {
     const prev = S.lines.at(-1);
     const l = { i: S.lines.length, en: s.en, zh: '', start: s.start, end: s.end, star: false };
+    if (isMostlyChinese(l.en)) { // 自動多語言：講中文的句子直接顯示，不用翻譯
+      l.en = l.zh = joinWords(l.en.split(' ')); l.lang = 'zh';
+      S.lines.push(l); addLine(l);
+      loadTW().then((tw) => { l.en = l.zh = tw(l.en); const el = document.querySelector(`.ln[data-i="${l.i}"] .en`); if (el) el.textContent = l.en; save(); });
+      continue;
+    }
     S.lines.push(l); addLine(l); tq.add(l, prev?.en || '');
   }
   if (sentences.length) save();

@@ -31,3 +31,11 @@ test('starred only + pdf html escapes', () => {
   assert.ok(!r.data.includes('Today entropy'));
   assert.ok(r.filename.includes('·重點'));
 });
+test('Chinese-source lines (auto language) appear once as the original in every mode', () => {
+  const Z = { title: 'W', lines: [{ en: '我們來談熵。', zh: '我們來談熵。', lang: 'zh', start: 0, end: 1 }, { en: 'Hi.', zh: '嗨。', start: 2, end: 3 }] };
+  for (const lang of ['en', 'zh', 'both']) {
+    const d = exportSession(Z, 'txt', { lang, timestamps: false }).data;
+    assert.equal(d.split('我們來談熵。').length - 1, 1, lang);
+  }
+  assert.match(exportSession(Z, 'txt', { lang: 'en' }).data, /Hi\./);
+});

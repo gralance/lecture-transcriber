@@ -26,7 +26,8 @@ export function exportSession(session, format = 'txt', opts = {}) {
   const title = session.title || 'lecture';
   const base = safe(`${session.course ? session.course + ' - ' : ''}${title}`);
   const zh = (l) => l.zh || MISSING_ZH;
-  const text = (l) => (lang === 'en' ? [l.en] : lang === 'zh' ? [zh(l)] : [l.en, zh(l)]);
+  // 原文是中文的句子（自動多語言，lang:'zh'）：各種語言選項都只輸出原文一次
+  const text = (l) => (l.lang === 'zh' ? [l.en] : lang === 'en' ? [l.en] : lang === 'zh' ? [zh(l)] : [l.en, zh(l)]);
   const date = session.createdAt ? new Date(session.createdAt).toLocaleDateString('sv-SE') : '';
   const sub = [session.course, date, opts.starredOnly ? '只含重點句' : ''].filter(Boolean).join(' · ');
   let data, mime, ext;
