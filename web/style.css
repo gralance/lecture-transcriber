@@ -92,6 +92,8 @@ input:focus, select:focus { outline: 2px solid var(--accent-soft); border-color:
 .ln.star { background: #fff7e3; }
 .ln.star .t::after { content: " ⭐"; }
 .ln.partial .en { color: var(--muted); }
+.ln.partial .zh { color: var(--muted); }
+.ln.partial .zh:empty { display: none; }
 .ln.cur { background: var(--accent-soft); }
 .ln.hl { outline: 2px solid #f3c64a; }
 .clickable .ln { cursor: pointer; }

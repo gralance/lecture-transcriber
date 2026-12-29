@@ -49,6 +49,7 @@
     <div class="field"><label>OpenAI API key（目前：<span id="keyMask"></span>）</label>
       <input name="key" type="password" placeholder="sk-…（留空 = 不變更）" autocomplete="off" spellcheck="false">
       <div class="hint">key 只存在這台裝置瀏覽器的 localStorage，只會傳給 api.openai.com，不會傳到其他地方。建議在 OpenAI 後台為這個 App 建一把專用、設有用量上限的 key。</div></div>
+    <div class="field"><label class="check"><input type="checkbox" name="liveZh"> 講話時即時顯示中文（暫定譯文，句子結束後定稿；翻譯費用約多 1～2 倍，仍很便宜）</label></div>
     <div class="hint" id="setMsg"></div>
     <div class="act">
       <button type="button" id="bForget">刪除 key</button>
@@ -146,14 +147,15 @@ $('#fNew').onsubmit = async (e) => {
 };
 
 // ---------- 設定 ----------
-$('#btnSet').onclick = () => { $('#keyMask').textContent = maskKey(getKey()); $('#setMsg').textContent = ''; $('#fSet').key.value = ''; show('#mSet'); };
+$('#btnSet').onclick = () => { $('#keyMask').textContent = maskKey(getKey()); $('#setMsg').textContent = ''; $('#fSet').key.value = ''; $('#fSet').liveZh.checked = localStorage.liveZh !== '0'; show('#mSet'); };
 $('#fSet').onsubmit = (e) => {
   e.preventDefault();
   const k = e.target.key.value.trim();
   if (k) setKey(k);
+  localStorage.liveZh = e.target.liveZh.checked ? '1' : '0';
   e.target.key.value = '';
   $('#keyMask').textContent = maskKey(getKey());
-  $('#setMsg').textContent = k ? '已儲存。' : '';
+  $('#setMsg').textContent = '已儲存。';
   $('#noKey').hidden = !!getKey();
 };
 $('#bTest').onclick = async () => {

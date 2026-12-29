@@ -106,6 +106,8 @@ tr:hover .rowact { visibility: visible; }
 .ln.star { background: #fff8e6; }
 .ln.star .t::after { content: " ⭐"; }
 .ln.partial .en { color: var(--muted); }
+.ln.partial .zh { color: var(--muted); }
+.ln.partial .zh:empty { display: none; }
 .ln.cur { background: var(--accent-soft); }
 .clickable .ln { cursor: pointer; }
 .clickable .ln:hover:not(.cur) { background: #f1f3f6; }

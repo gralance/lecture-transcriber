@@ -22,7 +22,7 @@
   </div>
   <div class="status" id="status"></div>
   <div class="tx" id="tx"><div class="tx-inner" id="list">
-    <div class="ln partial" id="partial"><div class="t"></div><div class="c"><div class="en" id="pen"></div></div></div>
+    <div class="ln partial" id="partial"><div class="t"></div><div class="c"><div class="en" id="pen"></div><div class="zh" id="pzh"></div></div></div>
   </div></div>
 </div>
 <button class="jump" id="jump">⬇ 回到最新</button>
@@ -41,6 +41,8 @@ import { getSession, putSession, putChunk } from './js/db.js';
 import { Transcriber } from './js/realtime.js';
 import { Assembler } from './js/sentences.js';
 import { TranslateQueue } from './js/translate-queue.js';
+import { createLiveZh } from './js/live-zh.js';
+import { translate } from './js/openai.js';
 
 const id = new URLSearchParams(location.search).get('id');
 let S, tr, ctx, stream, node, rec, wakeLock = null, part = -1, seq = 0, recording = false, stopping = false, chunkSaves = [];
@@ -60,7 +62,7 @@ function lineEl(l) {
 }
 function addLine(l) { $('#list').insertBefore(lineEl(l), $('#partial')); scroll(); }
 function setZh(l) { const el = document.querySelector(`.ln[data-i="${l.i}"] .zh`); if (el) { el.textContent = l.zh; el.classList.remove('wait'); } scroll(); }
-function showPartial() { $('#pen').textContent = [asm.pending, partial].filter(Boolean).join(' '); $('#partial .t').textContent = $('#pen').textContent ? hms(curSec()) : ''; scroll(); }
+function showPartial() { $('#pen').textContent = [asm.pending, partial].filter(Boolean).join(' '); liveZh.update($('#pen').textContent); if (!$('#pen').textContent) $('#pzh').textContent = ''; $('#partial .t').textContent = $('#pen').textContent ? hms(curSec()) : ''; scroll(); }
 function scroll() { if (follow) $('#tx').scrollTop = $('#tx').scrollHeight; }
 $('#tx').addEventListener('scroll', () => { const t = $('#tx'); follow = t.scrollHeight - t.scrollTop - t.clientHeight < 80; $('#jump').classList.toggle('show', !follow); });
 $('#jump').onclick = () => { follow = true; scroll(); $('#jump').classList.remove('show'); };
@@ -83,7 +85,16 @@ const tq = new TranslateQueue({
   onDone: (l, zh) => { l.zh = zh; setZh(l); save(); },
   onError: (e, fatal) => status(fatal ? '⚠ 翻譯停止：API key 無效或未設定（英文轉寫不受影響）' : '⚠ 有一句翻譯失敗：' + e.message + '（稍後可在檢視頁「補翻譯」）', true),
 });
+// 講話時即時中文（暫定譯文，不存檔）：每 ≥1 秒且多 ≥3 個詞才翻一次目前未完成的句子，同時最多一個請求
+const liveZh = createLiveZh({
+  minWords: 3, minGapMs: 1000, maxWaitMs: Infinity,
+  canRun: () => tq.busy === 0,
+  translate: (en) => translate(en, S.lines.at(-1)?.en || ''),
+  onText: (zh) => { $('#pzh').textContent = zh; scroll(); },
+});
+liveZh.setEnabled(localStorage.liveZh !== '0');
 function emit(sentences) {
+  if (sentences.length) { liveZh.reset(); $('#pzh').textContent = ''; }
   for (const s of sentences) {
     const prev = S.lines.at(-1);
     const l = { i: S.lines.length, en: s.en, zh: '', start: s.start, end: s.end, star: false };

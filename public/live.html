@@ -22,7 +22,7 @@
   </div>
   <div class="body">
     <div class="tx" id="tx"><div class="tx-inner" id="list">
-      <div class="ln partial" id="partial"><div class="t"></div><div class="c"><div class="en" id="pen"></div></div></div>
+      <div class="ln partial" id="partial"><div class="t"></div><div class="c"><div class="en" id="pen"></div><div class="zh live" id="pzh"></div></div></div>
     </div></div>
   </div>
 </div>
@@ -59,10 +59,10 @@ function addLine(l) {
   scroll();
 }
 // 串流中的部分譯文（最終版到達前先顯示）
-function setZhPartial(i, text) {
+function setZhPartial(i, text, provisional = false) {
   if (lines[i]?.zh) return;
   const el = document.querySelector(`.ln[data-i="${i}"] .zh`);
-  if (el) { el.textContent = text; el.classList.remove("wait"); scroll(); }
+  if (el) { el.textContent = text; el.classList.toggle("wait", provisional); scroll(); }
 }
 // 伺服器翻好的中文（與轉寫並行，約 1 秒）
 function setZh(i, text, ms) {
@@ -117,8 +117,9 @@ function connect() {
   ws.onopen = () => { status(""); while (queue.length && ws.readyState === 1) ws.send(queue.shift()); };
   ws.onmessage = (ev) => {
     const m = JSON.parse(ev.data);
-    if (m.type === "partial") { $("#pen").textContent = m.text; scroll(); }
-    else if (m.type === "final") { $("#pen").textContent = ""; addLine(m.line); }
+    if (m.type === "partial") { $("#pen").textContent = m.text; if (!m.text) $("#pzh").textContent = ""; scroll(); }
+    else if (m.type === "zh-live") { $("#pzh").textContent = m.text; scroll(); } // 暫定譯文（句子結束後由正式譯文取代）
+    else if (m.type === "final") { const prov = $("#pzh").textContent; $("#pen").textContent = ""; $("#pzh").textContent = ""; addLine(m.line); if (prov && !m.line.zh) setZhPartial(m.line.i, prov, true); }
     else if (m.type === "zh-partial") setZhPartial(m.i, m.text);
     else if (m.type === "zh") setZh(m.i, m.text, m.ms);
     else if (m.type === "resume") { m.lines.forEach((l) => (!lines[l.i] || lines[l.i].en !== l.en) && addLine(l)); if (m.sec && !sentSec) baseSec = m.sec; }

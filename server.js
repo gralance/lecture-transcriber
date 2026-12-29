@@ -16,6 +16,7 @@ import { exportSession } from "./lib/export.js";
 import { searchAll } from "./lib/search.js";
 import { getConfig, saveConfig, publicConfig } from "./lib/config.js";
 import { createTranslator } from "./lib/translate.js";
+import { createLiveZh } from "./lib/live-zh.js";
 import { createLlama } from "./lib/llama.js";
 
 // 原子寫入；課堂資料夾若已被刪除（例如刪除課堂時背景翻譯還在寫），安靜略過而不是讓整個伺服器崩潰
@@ -128,10 +129,10 @@ async function applyZh(dir, i, en, zh, ms) {
   });
   exportsSoon(dir);
 }
-// 串流中的部分譯文：設定「中文逐字顯示」開啟時才推給錄音中的頁面，不存檔
+// 串流中的部分譯文：設定「講話時即時顯示中文」開啟時才推給錄音中的頁面，不存檔
 function partialZh(dir, i, en, text) {
   const s = sessByDir.get(dir), l = s?.lines[i];
-  if (l && l.en === en && !l.zh && getConfig().streamZh) s.send({ type: "zh-partial", i, text });
+  if (l && l.en === en && !l.zh && getConfig().liveZh !== false) s.send({ type: "zh-partial", i, text });
 }
 function queueZh(dir, lines, l) {
   const ctx = lines.slice(Math.max(0, l.i - 2), l.i).map((x) => x?.en);
@@ -166,6 +167,14 @@ class LiveSession {
     try { this.samples = this.bufStart = Math.floor(fs.statSync(path.join(dir, "audio.pcm")).size / 2); } catch {}
     this.lastEnd = this.bufStart / RATE;
     this.closed = false;
+    // 講話時即時中文（暫定譯文）：翻譯目前已確認、但句子還沒結束的英文；只推給頁面、不存檔
+    // 非同步執行，不會擋住 whisper 回圈；正式翻譯佇列有工作時先讓路
+    this.liveZh = createLiveZh({
+      minWords: 3, minGapMs: 700, maxWaitMs: 700,
+      canRun: () => tr.busy === 0,
+      translate: (en) => tr.translateOne(en, this.lines.slice(-2).map((x) => x.en)),
+      onText: (zh, en) => { if (!this.closed && getConfig().liveZh !== false) this.send({ type: "zh-live", text: zh, en }); },
+    });
     sessByDir.set(dir, this);
     for (const l of this.lines) if (!l.zh) queueZh(dir, this.lines, l); // 續錄：補翻之前沒翻到的
     this.loop();
@@ -190,6 +199,7 @@ class LiveSession {
     if (HALLU.test(en)) return;
     const line = { i: this.lines.length, start: ws[0].start, end: ws.at(-1).end, en, zh: "" };
     this.lines.push(line);
+    this.liveZh.reset();
     this.send({ type: "final", line });
     queueZh(this.dir, this.lines, line); // 立刻送去翻譯（不等待）
     this.save();
@@ -199,6 +209,7 @@ class LiveSession {
       this.cur.push(w); this.inWin.push(w); this.lastEnd = w.end;
       if (ENDS.test(w.text) || this.cur.length > 60) { this.emitLine(this.cur); this.cur = []; this.dropTo(w.end); this.inWin = []; }
     }
+    if (getConfig().liveZh !== false && this.cur.length) this.liveZh.update(this.partialText([]));
   }
   partialText(rest) { return [...this.cur, ...rest].map((w) => w.text).join(" ").replace(/\s+([,.?!;:%])/g, "$1"); }
   async loop() {
@@ -253,7 +264,7 @@ class LiveSession {
   saveSoon() { clearTimeout(this.st); this.st = setTimeout(() => this.save().then(() => this.done && writeExports(this.dir)), 1000); }
   save() { const f = path.join(this.dir, "transcript.json"), data = JSON.stringify({ lines: this.lines }, null, 1); return withFile(this.dir, () => atomicWrite(f, data)); }
   async close() {
-    if (this.closed) return; this.closed = true;
+    if (this.closed) return; this.closed = true; this.liveZh.reset();
     try { await this.step(true); } catch {}
     this.emitLine(this.cur); this.cur = [];
     clearTimeout(this.st);

@@ -55,7 +55,7 @@
     <div class="field"><label>OpenAI API key <span class="sub" id="sOaState"></span></label><input type="password" id="sOaKey" placeholder="sk-…（留空 = 不變更）"></div>
     <div class="field"><label>Anthropic API key <span class="sub" id="sAnState"></span></label><input type="password" id="sAnKey" placeholder="sk-ant-…（留空 = 不變更）"></div>
     <div class="field"><label class="check"><input type="checkbox" id="sAuto"> 下課後自動精修（較準，但 100 分鐘的課約需 2–3 分鐘）</label></div>
-    <div class="field"><label class="check"><input type="checkbox" id="sStreamZh"> 中文逐字顯示（邊翻邊出字；關閉時整句翻完才顯示）</label></div>
+    <div class="field"><label class="check"><input type="checkbox" id="sLiveZh"> 講話時即時顯示中文（暫定譯文，句子結束後定稿）</label></div>
     <div class="hint">key 只存在本機 ~/.config/lecture-transcriber/config.json（許可權 600），網頁不會再顯示。</div>
     <div class="act"><button type="button" id="sCancel">取消</button><button class="primary" id="sSave">儲存</button></div>
   </form>
@@ -171,7 +171,7 @@ const DEF_MODEL = { openai: "gpt-6-luna", claude: "claude-haiku-5-5", local: "Hu
 $("#btnSet").onclick = async () => {
   cfg = await api("/api/config");
   $("#sProv").value = cfg.provider; $("#sModel").value = cfg.model; $("#sModel").disabled = cfg.provider === "local";
-  $("#sOaKey").value = ""; $("#sAnKey").value = ""; $("#sAuto").checked = cfg.autoRefine; $("#sStreamZh").checked = !!cfg.streamZh;
+  $("#sOaKey").value = ""; $("#sAnKey").value = ""; $("#sAuto").checked = cfg.autoRefine; $("#sLiveZh").checked = cfg.liveZh !== false;
   $("#sOaState").textContent = cfg.openaiKeySource === "extension" ? `（使用 FastTranslate 擴充套件中的 OpenAI Key（sk-…${cfg.openaiKeyTail}）；填入可覆蓋）` : cfg.openaiKeySource === "env" ? "（使用環境變數 OPENAI_API_KEY）" : cfg.hasOpenaiKey ? "（已設定）" : "（未設定）";
   $("#sAnState").textContent = cfg.hasAnthropicKey ? "（已設定）" : "（未設定）";
   $("#setMask").classList.add("show");
@@ -181,7 +181,7 @@ $("#sCancel").onclick = () => $("#setMask").classList.remove("show");
 $("#setForm").onsubmit = async (e) => {
   e.preventDefault();
   const p = $("#sProv").value;
-  await api("/api/config", { method: "POST", body: { provider: p, ...(p === "local" ? {} : { [p === "claude" ? "claudeModel" : "openaiModel"]: $("#sModel").value }), openaiKey: $("#sOaKey").value, anthropicKey: $("#sAnKey").value, autoRefine: $("#sAuto").checked, streamZh: $("#sStreamZh").checked } });
+  await api("/api/config", { method: "POST", body: { provider: p, ...(p === "local" ? {} : { [p === "claude" ? "claudeModel" : "openaiModel"]: $("#sModel").value }), openaiKey: $("#sOaKey").value, anthropicKey: $("#sAnKey").value, autoRefine: $("#sAuto").checked, liveZh: $("#sLiveZh").checked } });
   $("#setMask").classList.remove("show"); engine();
 };
 
