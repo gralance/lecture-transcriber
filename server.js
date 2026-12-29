@@ -79,7 +79,7 @@ async function whisper(int16, prompt) {
   // 關鍵加速：encoder 只算實際音長，不補滿 30 秒（1500 = 30 秒）。
   // 太小會讓 Whisper 幻覺、無限重複，實測下限 512（約 10 秒）才穩。
   fd.append("audio_ctx", String(Math.min(1500, Math.ceil(Math.max(512, (int16.length / RATE) * 50 + 200) / 64) * 64)));
-  const r = await fetch(`http://127.0.0.1:${WPORT}/inference`, { method: "POST", body: fd });
+  const r = await fetch(`http://127.0.0.1:${WPORT}/inference`, { method: "POST", body: fd, signal: AbortSignal.timeout(30000) }); // whisper-server 卡住時不要讓轉寫回圈永遠停住
   if (!r.ok) throw new Error(`whisper ${r.status}`);
   const j = await r.json();
   // 拆成「詞」：whisper.cpp 的 words 是 token，開頭沒空格的要併到前一個詞
@@ -159,6 +159,7 @@ const zhPending = (dir) => tr.pending(path.relative(ROOT, dir) + "#");
 //   - 其餘 → partial（灰字，隨時可能修正）
 // 確認的字累積成句，遇到 . ? ! 就成為一行 final；音訊視窗隨之往前裁，保持在 ~10 秒內 → 每輪推理 ~0.2 秒
 const MAX_WIN = +process.env.MAX_WIN || 10;
+const MAX_BACKLOG = 60; // 秒
 class LiveSession {
   constructor(ws, dir) {
     this.ws = ws; this.dir = dir;
@@ -194,6 +195,8 @@ class LiveSession {
     this.samples += int16.length;
     if (this.bufLen + int16.length > this.buf.length) { const nb = new Int16Array((this.bufLen + int16.length) * 2); nb.set(this.buf.subarray(0, this.bufLen)); this.buf = nb; }
     this.buf.set(int16, this.bufLen); this.bufLen += int16.length;
+    // whisper 還沒就緒 / 一直失敗時視窗不會被裁，100 分鐘會累積數百 MB：只保留最後 MAX_BACKLOG 秒
+    if (this.bufLen > RATE * MAX_BACKLOG) { this.dropTo(this.t0 + this.bufLen / RATE - MAX_BACKLOG / 2); this.prev = []; this.inWin = []; }
   }
   send(m) { try { this.ws.send(JSON.stringify(m)); } catch {} }
   get t0() { return this.bufStart / RATE; }
@@ -276,7 +279,7 @@ class LiveSession {
     this.send({ type: "partial", text: this.partialText(rest), ms });
   }
   setStar(i, v) { if (frozenDirs.has(this.dir)) return; if (this.lines[i]) { this.lines[i].star = !!v; this.saveSoon(); } }
-  saveSoon() { clearTimeout(this.st); this.st = setTimeout(() => this.save().then(() => this.done && writeExports(this.dir)), 1000); }
+  saveSoon() { clearTimeout(this.st); this.st = setTimeout(() => this.save().then(() => this.done && writeExports(this.dir)).catch((e) => console.error(`[live] ${path.relative(ROOT, this.dir)} 存檔失敗：`, e.message)), 1000); }
   save() { const f = path.join(this.dir, "transcript.json"), data = JSON.stringify({ lines: this.lines }, null, 1); return withFile(this.dir, () => atomicWrite(f, data)); }
   async close() {
     if (this.closed) return; this.closed = true; this.liveZh.reset();
