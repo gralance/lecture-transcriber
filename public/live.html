@@ -100,7 +100,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "s" && !e.metaKey &&
 // ---------- 翻譯引擎下拉選單（切換後下一句立即生效） ----------
 function fillProv(c) {
   // 本地模型各佔一個選項，值為 "local:<gguf 檔名>"
-  const locals = (c.localModels || [{ file: c.localModel, label: "Hunyuan-MT-7B（本地）" }]).map((m) => ["local:" + m.file, m.label, true]);
+  const locals = (c.localModels || [{ file: c.localModel, label: "Hunyuan-MT-7B（本地）" }]).map((m) => ["local:" + m.file, m.label, m.available !== false]);
   const opts = [["openai", "GPT-6 Luna（OpenAI）", c.hasOpenaiKey], ...locals, ["claude", "Claude Haiku 5.5", c.hasAnthropicKey]];
   const cur = c.provider === "local" ? "local:" + c.localModel : c.provider;
   $("#selProv").innerHTML = opts.filter(([v, , ok]) => ok || v === cur).map(([v, t]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${t}</option>`).join("");

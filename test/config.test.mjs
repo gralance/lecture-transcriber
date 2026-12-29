@@ -23,3 +23,21 @@ test("從 LevelDB 找出 FastTranslate 的 openaiKey（最新的優先）", () =
   assert.equal(findExtensionKey({ chromeDir: path.join(root, "missing"), extPath: ext }), "");
   fs.rmSync(root, { recursive: true });
 });
+
+test("設定 round-trip：切換本地模型（7B / 1.8B）、雲端模型，publicConfig 回傳 localModels 與是否已下載，絕不回傳 key", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lt-cfg-"));
+  const models = fs.mkdtempSync(path.join(os.tmpdir(), "lt-models-"));
+  fs.writeFileSync(path.join(models, "Hunyuan-MT-7B.Q4_K_M.gguf"), "");
+  process.env.LT_CONFIG_DIR = dir; process.env.LT_MODELS_DIR = models;
+  const cfg = await import(`../lib/config.js?roundtrip=${Date.now()}`);
+  let pub = cfg.publicConfig(cfg.saveConfig({ provider: "local", localModel: "Hunyuan-MT-7B.Q4_K_M.gguf", openaiKey: "sk-test-secret-1234567890" }));
+  assert.equal(pub.provider, "local");
+  assert.equal(pub.localModel, "Hunyuan-MT-7B.Q4_K_M.gguf");
+  assert.deepEqual(pub.localModels.map((m) => [m.file, m.available]), [["Hunyuan-MT-7B.Q4_K_M.gguf", true], ["HY-MT1.5-1.8B-Q8_0.gguf", false]]);
+  assert.ok(!JSON.stringify(pub).includes("sk-test-secret"));
+  pub = cfg.publicConfig(cfg.saveConfig({ localModel: "not-a-model.gguf", provider: "openai", openaiModel: "gpt-5-mini" }));
+  assert.equal(pub.localModel, "Hunyuan-MT-7B.Q4_K_M.gguf", "不在清單裡的本地模型不接受");
+  assert.equal(pub.model, "gpt-5-mini");
+  delete process.env.LT_CONFIG_DIR; delete process.env.LT_MODELS_DIR;
+  fs.rmSync(dir, { recursive: true }); fs.rmSync(models, { recursive: true });
+});
