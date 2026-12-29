@@ -82,9 +82,10 @@ export class Transcriber {
     return it;
   }
   openItems() { return [...this.items.values()].filter((x) => !x.emitted); }
+  /** 已 commit 的段落依 commit 順序，其餘（還沒收到 committed 事件）接在後面 */
+  itemIdsInOrder() { return [...this.order, ...[...this.items.keys()].filter((k) => !this.order.includes(k))]; }
   partialText() {
-    const ids = [...this.order, ...[...this.items.keys()].filter((k) => !this.order.includes(k))];
-    return ids.map((k) => this.items.get(k)).filter((x) => x && !x.emitted).map((x) => x.text).join(' ').trim();
+    return this.itemIdsInOrder().map((k) => this.items.get(k)).filter((x) => x && !x.emitted).map((x) => x.text).join(' ').trim();
   }
   onEvent(e) {
     switch (e.type) {
@@ -123,8 +124,7 @@ export class Transcriber {
   salvage() {
     const fallback = this.sec;
     this.fifo = this.fifo.filter((f) => !f.sent);
-    const ids = [...this.order, ...[...this.items.keys()].filter((k) => !this.order.includes(k))];
-    for (const k of ids) {
+    for (const k of this.itemIdsInOrder()) {
       const it = this.items.get(k); if (!it || it.emitted) continue;
       it.emitted = true;
       if (it.text.trim()) this.cb.onFinal?.({ text: it.text.trim(), start: it.start ?? Math.max(0, fallback - 5), end: it.end ?? fallback });

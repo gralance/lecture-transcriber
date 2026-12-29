@@ -66,7 +66,16 @@ function lineEl(l) {
 }
 function addLine(l) { $('#list').insertBefore(lineEl(l), $('#partial')); scroll(); }
 function setZh(l) { const el = document.querySelector(`.ln[data-i="${l.i}"] .zh`); if (el) { el.textContent = l.zh; el.classList.remove('wait'); } scroll(); }
-function showPartial() { $('#pen').textContent = [asm.pending, partial].filter(Boolean).join(' '); { const t = $('#pen').textContent; if (isMostlyChinese(t)) { liveZh.reset(); $('#pzh').textContent = ''; } else liveZh.update(t); } if (!$('#pen').textContent) $('#pzh').textContent = ''; $('#partial .t').textContent = $('#pen').textContent ? hms(curSec()) : ''; scroll(); }
+/** 顯示還沒成句的英文（灰字），並送去做暫定中文 */
+function showPartial() {
+  const text = [asm.pending, partial].filter(Boolean).join(' ');
+  $('#pen').textContent = text;
+  if (isMostlyChinese(text)) { liveZh.reset(); $('#pzh').textContent = ''; } // 講中文時不需要暫定譯文
+  else liveZh.update(text);
+  if (!text) $('#pzh').textContent = '';
+  $('#partial .t').textContent = text ? hms(curSec()) : '';
+  scroll();
+}
 function scroll() { if (follow) $('#tx').scrollTop = $('#tx').scrollHeight; }
 $('#tx').addEventListener('scroll', () => { const t = $('#tx'); follow = t.scrollHeight - t.scrollTop - t.clientHeight < 80; $('#jump').classList.toggle('show', !follow); });
 $('#jump').onclick = () => { follow = true; scroll(); $('#jump').classList.remove('show'); };
