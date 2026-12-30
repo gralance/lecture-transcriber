@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Unit tests (Node LTS)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # 測試不需要 whisper / llama 執行檔、模型、網路或 API key
+      OPENAI_API_KEY: ""
+      ANTHROPIC_API_KEY: ""
+    steps:
+      - uses: actions/checkout@v5
+        timeout-minutes: 2
+      - uses: actions/setup-node@v5
+        timeout-minutes: 3
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+        timeout-minutes: 4
+      - name: Syntax check (server, public/, web/)
+        run: npm run check
+        timeout-minutes: 1
+      - name: Tests
+        run: |
+          export LT_CONFIG_DIR="$RUNNER_TEMP/lt-config"
+          export LT_MODELS_DIR="$RUNNER_TEMP/lt-models"
+          npm test
+        timeout-minutes: 3
