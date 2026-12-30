@@ -20,3 +20,21 @@ test("llama-server 執行檔不存在：ensure() 失敗而不是讓程序崩潰"
     if (prev === undefined) delete process.env.LLAMA_SERVER; else process.env.LLAMA_SERVER = prev;
   }
 });
+
+test("llama-server 卡住不就緒：逾時後 ensure() 失敗並關掉子行程", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "llama-"));
+  const model = path.join(dir, "m.gguf"), bin = path.join(dir, "fake-llama");
+  fs.writeFileSync(model, "");
+  fs.writeFileSync(bin, "#!/bin/sh\nexec sleep 30\n", { mode: 0o755 });
+  const prev = process.env.LLAMA_SERVER;
+  process.env.LLAMA_SERVER = bin;
+  const log = console.log, err = console.error; console.log = console.error = () => {};
+  try {
+    const llama = createLlama({ port: 9, model, startupTimeoutMs: 400 }); // port 9 沒有服務 → /health 永遠失敗
+    await assert.rejects(llama.ensure(), /逾時/);
+    assert.equal(llama.running, false);
+  } finally {
+    console.log = log; console.error = err;
+    if (prev === undefined) delete process.env.LLAMA_SERVER; else process.env.LLAMA_SERVER = prev;
+  }
+});

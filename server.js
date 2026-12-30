@@ -20,6 +20,7 @@ import { createRefineQueue } from "./lib/refine-queue.js";
 import { attachLiveSocket } from "./lib/live-socket.js";
 import { createRoutes } from "./lib/routes.js";
 import { createExtTranslate } from "./lib/ext-translate.js";
+import { killRunningChildren as stopRefineChildren } from "./lib/refine.js";
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const PORT = +process.env.PORT || 5317;
@@ -90,9 +91,9 @@ const server = http.createServer((req, res) => extTranslate.handle(req, res) || 
 liveSocket = attachLiveSocket(server, { store, live, createSession });
 
 // ---------- 結束：一併關掉 whisper-server / llama-server ----------
-const stopChildren = () => { whisper.stop(); llama.stop(); extTranslate.stop(); };
-process.on("SIGINT", () => process.exit(0));
-process.on("SIGTERM", () => process.exit(0));
+const stopChildren = () => { whisper.stop(); llama.stop(); extTranslate.stop(); stopRefineChildren(); };
+// 收到訊號時 Node 預設直接結束、不發 exit 事件 → 子行程變孤兒（關掉終端機會送 SIGHUP）
+for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => process.exit(0));
 process.on("exit", stopChildren);
 
 server.listen(PORT, "127.0.0.1", () => {
