@@ -21,7 +21,7 @@ npm start
 
 ### 中文翻譯設定（首頁「⚙ 設定」）
 - 選翻譯引擎、模型名稱、填 API key（只顯示「已設定」，不會回傳網頁）。存在 `~/.config/lecture-transcriber/config.json`（許可權 600，不在 repo 裡）；也接受環境變數 `OPENAI_API_KEY` / `ANTHROPIC_API_KEY`。
-- 沒填 OpenAI key 時，會自動沿用 FastTranslate Chrome 擴充套件裡存的 OpenAI key（只讀取 Chrome 的擴充套件儲存檔，不會顯示完整 key）。
+- 設定頁可以按「從 FastTranslate 匯入 key」，把 FastTranslate Chrome 擴充套件裡存的 OpenAI key 匯入本機設定檔（只有按下按鈕時才會讀取 Chrome 的擴充套件儲存檔；只顯示末四碼）。
 - 錄音頁工具列也有下拉選單可即時切換引擎（下一句起生效），每句中文後面的灰色小字是該句翻譯耗時（ms），方便比較。
 - 每句英文確認後立刻送翻譯（附前 2 句當上下文）；離線或 API 錯誤會留在佇列裡退避重試，不會丟句子。沒翻到的句子開啟詳情頁時會自動補翻（`POST /api/sessions/:id/translate`）。
 - 沒有任何 key 時：英文照常，錄音頁會提示去「⚙ 設定」。

@@ -58,7 +58,7 @@
     <h2 data-i18n="home.settings">⚙ 設定</h2>
     <div class="field"><label data-i18n="set.provider">中文翻譯服務</label><select id="sProv"><option value="openai">OpenAI</option><option value="local" data-i18n="set.localFree">本地模型（免費）</option><option value="claude">Claude（Anthropic）</option></select></div>
     <div class="field"><label data-i18n="set.model">模型</label><select id="sModel"></select></div>
-    <div class="field"><label>OpenAI API key <span class="sub" id="sOaState"></span></label><input type="password" id="sOaKey" data-i18n-placeholder="set.oaPh" placeholder="sk-…（留空 = 不變更）"></div>
+    <div class="field"><label>OpenAI API key <span class="sub" id="sOaState"></span></label><input type="password" id="sOaKey" data-i18n-placeholder="set.oaPh" placeholder="sk-…（留空 = 不變更）"><button type="button" class="btn" id="sImportKey" data-i18n="set.importKey">從 FastTranslate 匯入 key</button> <span class="sub" id="sImportMsg"></span></div>
     <div class="field"><label>Anthropic API key <span class="sub" id="sAnState"></span></label><input type="password" id="sAnKey" data-i18n-placeholder="set.anPh" placeholder="sk-ant-…（留空 = 不變更）"></div>
     <div class="field"><label class="check"><input type="checkbox" id="sAuto"> <span data-i18n="set.autoRefine">下課後自動精修（較準，但 100 分鐘的課約需 2–3 分鐘）</span></label></div>
     <div class="field"><label data-i18n="set.lang">語言</label><select id="sLang"><option value="en" data-i18n="set.langEn">只聽英文（預設，最穩）</option><option value="auto" data-i18n="set.langAuto">自動多語言（講中文直接顯示，其他語言翻成中文）</option></select></div>
@@ -258,12 +258,19 @@ $("#btnSet").onclick = async () => {
   cfg = await api("/api/config");
   $("#sProv").value = cfg.provider; fillModelSelect(cfg.provider);
   $("#sOaKey").value = ""; $("#sAnKey").value = ""; $("#sAuto").checked = cfg.autoRefine; $("#sLiveZh").checked = cfg.liveZh !== false; $("#sNoise").checked = !!cfg.noiseSuppression; $("#sLang").value = cfg.language === "auto" ? "auto" : "en";
-  $("#sOaState").textContent = cfg.openaiKeySource === "extension" ? t("set.keyFromExt", { tail: cfg.openaiKeyTail }) : cfg.openaiKeySource === "env" ? t("set.keyFromEnv") : t(cfg.hasOpenaiKey ? "set.keySet" : "set.keyUnset");
+  $("#sOaState").textContent = cfg.openaiKeySource === "env" ? t("set.keyFromEnv") : t(cfg.hasOpenaiKey ? "set.keySet" : "set.keyUnset");
+  $("#sImportMsg").textContent = "";
   $("#sAnState").textContent = t(cfg.hasAnthropicKey ? "set.keySet" : "set.keyUnset");
   $("#sUiLang").value = getLang();
   $("#setMask").classList.add("show");
 };
 $("#sProv").onchange = () => fillModelSelect($("#sProv").value);
+// 只有使用者按下按鈕才讀取 FastTranslate 擴充套件裡的 key（存進本機設定檔，只顯示末四碼）
+$("#sImportKey").onclick = async () => {
+  const r = await api("/api/config/import-ext-key", { method: "POST", body: {} }).catch((e) => ({ ok: false, error: e.message }));
+  $("#sImportMsg").textContent = r.ok ? t("set.importOk", { tail: r.tail }) : t("set.importNone");
+  if (r.ok) { cfg = r.config; $("#sOaState").textContent = t("set.keySet"); }
+};
 $("#sCancel").onclick = () => $("#setMask").classList.remove("show");
 $("#setForm").onsubmit = async (e) => {
   e.preventDefault();
