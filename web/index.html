@@ -156,7 +156,7 @@ async function searchTranscripts() {
   $('#hits').hidden = !hits.length;
   $('#hits').innerHTML = hits.length ? `<h3>${t('web.hits', { n: fmtNum(hits.length) + (hits.length >= 50 ? '+' : '') })}</h3>` + hits.map(({ session: s, line: l }) => {
     const t = (l.en || '') + ' ' + (l.zh || '');
-    return `<div class="hit" data-href="session.html?id=${esc(s.id)}&i=${l.i}&t=${l.start}"><div>${mark(t.length > 220 ? t.slice(0, 220) + '…' : t)}</div><div class="sub">${esc(s.title)} · ${hms(l.start)}</div></div>`;
+    return `<div class="hit" data-href="session.html?id=${esc(s.id)}&i=${+l.i}&t=${+l.start}"><div>${mark(t.length > 220 ? t.slice(0, 220) + '…' : t)}</div><div class="sub">${esc(s.title)} · ${hms(l.start)}</div></div>`;
   }).join('') : '';
 }
 let filterTimer = 0, searchTimer = 0;

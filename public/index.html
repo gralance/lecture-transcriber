@@ -88,13 +88,13 @@ function statusLabel(s) {
 }
 function actionButtons(s) {
   return view === "trash"
-    ? `<button class="ghost" data-restore="${s.id}">${t("home.restore")}</button><button class="ghost" data-del="${s.id}">${t("home.deleteForever")}</button>`
-    : `<button class="ghost" data-retag="${s.id}" title="${t("tag.title")}">🏷</button><button class="ghost" data-exp="${s.id}" title="${t("exp.title")}">⬇ ${t("btn.export")}</button><button class="ghost" data-del="${s.id}" title="${t("home.toTrash")}">🗑</button>`;
+    ? `<button class="ghost" data-restore="${esc(s.id)}">${t("home.restore")}</button><button class="ghost" data-del="${esc(s.id)}">${t("home.deleteForever")}</button>`
+    : `<button class="ghost" data-retag="${esc(s.id)}" title="${t("tag.title")}">🏷</button><button class="ghost" data-exp="${esc(s.id)}" title="${t("exp.title")}">⬇ ${t("btn.export")}</button><button class="ghost" data-del="${esc(s.id)}" title="${t("home.toTrash")}">🗑</button>`;
 }
 const table = createVirtualTable($("#table"), {
   storageKey: "sessionSort",
   defaultSort: { key: "createdAt", order: "desc" },
-  rowAttrs: (s) => `data-id="${s.id}" data-st="${esc(s.status)}"`,
+  rowAttrs: (s) => `data-id="${esc(s.id)}" data-st="${esc(s.status)}"`,
   columns: [
     { key: "title", label: t("col.name"), type: "text", width: "minmax(160px, 1fr)", className: "name", tooltip: (s) => s.title, render: (s) => esc(s.title) },
     { key: "course", label: t("col.course"), type: "text", width: "minmax(90px, 160px)", className: "c-course", tooltip: (s) => s.course, render: (s) => `<span class="chip sm">${esc(s.course)}</span>` },
@@ -151,7 +151,7 @@ async function searchText() {
   const snip = (t) => esc(t).replace(/«/g, "<mark>").replace(/»/g, "</mark>");
   $("#hits").hidden = false;
   $("#hits").innerHTML = `<h3>${t(hits.length >= 100 ? "home.hitsMore" : "home.hits", { n: fmtNum(hits.length) })}</h3>` + (hits.length ? hits.slice(0, 50).map((h) =>
-    `<div class="hit" data-href="/session.html?id=${h.id}&t=${h.start}&i=${h.i}"><div>${snip(h.snippet)}</div><div class="sub">${esc(h.course)} · ${esc(h.title)} · ${hms(h.start)}</div></div>`).join("") : `<div class="sub" style="color:var(--sub)">${t("home.noHits")}</div>`);
+    `<div class="hit" data-href="/session.html?id=${encodeURIComponent(h.id)}&t=${+h.start}&i=${+h.i}"><div>${snip(h.snippet)}</div><div class="sub">${esc(h.course)} · ${esc(h.title)} · ${hms(h.start)}</div></div>`).join("") : `<div class="sub" style="color:var(--sub)">${t("home.noHits")}</div>`);
 }
 
 document.addEventListener("click", async (e) => {

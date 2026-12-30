@@ -1,6 +1,6 @@
 // 課程標籤選擇器（新錄音、變更課堂的標籤）：現有標籤排成小膠囊，點一下就選；「＋ 新標籤」輸入後按 Enter 建立並選取。
 // public/ 與 web/js/ 各一份，內容必須完全相同（test/shared-copies.test.mjs 會檢查）。
-const escapeHtml = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const escapeHtml = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 /** sessions（任意順序）→ 標籤名稱，最近使用（最新一堂課）的在前 */
 export function tagsByRecentUse(sessions) {

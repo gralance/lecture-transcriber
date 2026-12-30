@@ -8,7 +8,7 @@
 import { sortRows, nextSort } from "./table-sort.js";
 
 const LOG = "[vt]";
-const escapeAttr = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const escapeAttr = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 /** 標題與內容用同一組 class（同一個 grid 欄寬、同樣的對齊） */
 const cellClass = (c) => `${c.className || ""}${c.align === "end" ? " vt-end" : ""}`;
 const DEFAULT_ROW_HEIGHT = 44;

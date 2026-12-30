@@ -1,7 +1,7 @@
 // 共用小工具
 import { t, getLang, setLang } from "./i18n.js";
 export const $ = (s, el = document) => el.querySelector(s);
-export const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export const api = async (url, opt = {}) => {
   const r = await fetch(url, { ...opt, headers: { "content-type": "application/json" }, body: opt.body && JSON.stringify(opt.body) });
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status);

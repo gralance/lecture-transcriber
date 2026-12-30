@@ -46,7 +46,7 @@ const status = (t, w) => { $('#status').textContent = t || ''; $('#status').clas
 
 function render() {
   const ls = onlyStars ? S.lines.filter((l) => l.star) : S.lines;
-  $('#list').innerHTML = ls.length ? ls.map((l) => `<div class="ln${l.star ? ' star' : ''}" data-i="${l.i}">
+  $('#list').innerHTML = ls.length ? ls.map((l) => `<div class="ln${l.star ? ' star' : ''}" data-i="${+l.i}">
     <div class="t">${hms(l.start)}</div><div class="c"><div class="en">${esc(l.en)}</div>${l.lang === "zh" ? "" : `<div class="zh">${esc(l.zh)}</div>`}</div>
     <button class="ghost sbtn" title="${t('session.starToggle')}">⭐</button></div>`).join('')
     : `<div class="empty">${t(onlyStars ? 'session.noStars' : 'session.noLines')}</div>`;
@@ -116,7 +116,7 @@ function fillBtn() { const n = missing().length; $('#bFill').hidden = !n; $('#bF
 $('#bFill').onclick = async () => {
   $('#bFill').disabled = true;
   const tq = new TranslateQueue({
-    onDone: (l, zh) => { l.zh = zh; const el = document.querySelector(`.ln[data-i="${l.i}"] .zh`); if (el) el.textContent = zh; putSession(S); status(t('session.translatingLeft', { n: missing().length })); },
+    onDone: (l, zh) => { l.zh = zh; const el = document.querySelector(`.ln[data-i="${+l.i}"] .zh`); if (el) el.textContent = zh; putSession(S); status(t('session.translatingLeft', { n: missing().length })); },
     onError: (e, fatal) => status('⚠ ' + (fatal ? t('web.keyInvalidOrUnset') : e.message), true),
   });
   for (const l of missing()) tq.add(l, S.lines[l.i - 1]?.en || '');
@@ -142,7 +142,7 @@ $('#bFill').onclick = async () => {
   if (qs.has('i') || qs.has('t')) {
     const t = +qs.get('t') || 0;
     const l = S.lines.find((x) => x.i === +qs.get('i')) || S.lines.reduce((a, x) => (x.start <= t + 0.05 ? x : a), S.lines[0]);
-    const el = l && document.querySelector(`.ln[data-i="${l.i}"]`);
+    const el = l && document.querySelector(`.ln[data-i="${+l.i}"]`);
     if (el) { el.classList.add('hl'); el.scrollIntoView({ block: 'center' }); setTimeout(() => el.classList.remove('hl'), 6000); }
     if (l && parts().length) seek(l.start, false);
   }

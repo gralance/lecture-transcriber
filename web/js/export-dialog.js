@@ -51,7 +51,7 @@ export function openExport(session) {
   cur = session;
   let p = DEF; try { p = { ...DEF, ...JSON.parse(localStorage[KEY] || '{}') }; } catch {}
   const f = el.querySelector('form');
-  f.querySelector(`input[name=lang][value="${p.lang}"]`).checked = true;
+  f.querySelector(`input[name=lang][value="${["en", "zh", "both"].includes(p.lang) ? p.lang : "en"}"]`).checked = true;
   f.format.value = p.format; f.ts.checked = p.ts; f.starred.checked = p.starred; f._sync();
   el.querySelector('[data-hint]').textContent = '';
   el.classList.add('show');
