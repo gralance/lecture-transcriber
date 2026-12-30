@@ -156,7 +156,8 @@ npm run check   # 所有前後端 JS 的語法檢查（CI 也會跑）
 
 - **留在本機**：錄音（`audio.pcm` / `audio.m4a`）、逐字稿、筆記都存在 `~/Lectures`；設定與 API key 存在 `~/.config/lecture-transcriber/config.json`。個人版預設使用本地模型（whisper.cpp、llama.cpp），轉寫和翻譯都不離開電腦；伺服器只綁 `127.0.0.1`，並拒絕其他網站來源的請求。
 - **送到雲端（只有選用時）**：選 OpenAI / Claude 翻譯時，確認的英文句子（附前一兩句當上下文）會送到該服務；音訊不會送出。
-- **網頁版**：音訊與文字由瀏覽器直接送到 OpenAI（使用者自己的 key）；課堂與 key 只存在瀏覽器的 IndexedDB，沒有其他伺服器。
+- **網頁版**：音訊與文字由瀏覽器直接送到 OpenAI（使用者自己的 key）；課堂存在瀏覽器的 IndexedDB、key 存在 localStorage，沒有其他伺服器。詳見 [web/README.md](web/README.md#隱私) 的剩餘風險說明。
+- **安全標頭**：個人版對頁面送出 CSP（禁止 inline script、外框嵌入）、`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`；匯出的列印頁在 CSP sandbox 裡開啟。
 - 這個 repo 不含任何錄音、模型或 key（`models/` 已 gitignore）。
 
 ## 授權

@@ -46,6 +46,9 @@
   2. 用短期憑證開 `wss://api.openai.com/v1/realtime?intent=transcription` 傳送音訊（key 本身不放進 WebSocket）；
   3. `POST /v1/chat/completions` 翻譯每一句。
 - 音訊與文字會依 OpenAI API 的資料政策處理。本程式不記錄 key（不寫 log、不顯示全文）。
+- 「⚙ 設定 → 忘記 key」會把 key 從這台裝置刪除。
+- 安全措施：頁面有嚴格的 Content-Security-Policy（只執行本站的 script，不載入任何第三方程式；網路連線只允許 `api.openai.com`），所有逐字稿、標題、課程等資料都經過 HTML 跳脫才顯示。
+- **剩餘風險**：key 以明文存在瀏覽器 localStorage（瀏覽器沒有更安全又不需每次輸入的地方）。能在這台電腦上讀取瀏覽器資料的人或惡意擴充套件、或部署這個網站的 GitHub 帳號被入侵（可改掉 script），都可能拿到 key。請使用專用、設有月用量上限的 key，不用時按「忘記 key」，並在 OpenAI 後台隨時可撤銷。
 
 ## 本機試用
 
