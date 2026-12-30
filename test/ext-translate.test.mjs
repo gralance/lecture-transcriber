@@ -60,3 +60,9 @@ test("POST 翻譯：回傳繁體、CORS 標頭、拒絕其他來源", async () =
   });
   ext.stop();
 });
+
+test("maxTokensFor: Japanese (no spaces) gets a budget by characters, English by words", async () => {
+  const { maxTokensFor } = await import("../lib/ext-translate.js");
+  assert.strictEqual(maxTokensFor("one two three"), 52);
+  assert.ok(maxTokensFor("吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。") >= 100);
+});
