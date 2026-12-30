@@ -1,3 +1,14 @@
 node_modules/
 models/
 *.log
+.env*
+data/
+recordings/
+transcripts/
+private/
+*.wav
+*.webm
+*.m4a
+*.mp3
+config.local.json
+.DS_Store
