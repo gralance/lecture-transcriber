@@ -45,6 +45,8 @@ npm start
 
 ## 架構
 
+![架構總覽：麥克風 → whisper.cpp → LocalAgreement-2 → 斷句 → llama.cpp 翻譯，全部在 MacBook 本機](docs/architecture.svg)
+
 兩個版本：**個人版**（本機 Node 伺服器＋本地模型，`server.js`、`lib/`、`public/`）與**網頁版**（`web/`，GitHub Pages 靜態網站，只用 OpenAI，自備 key）。
 
 ### 個人版（本機）
