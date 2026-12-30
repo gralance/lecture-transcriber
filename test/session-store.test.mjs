@@ -67,3 +67,12 @@ test("moveToCourse：搬到新課程資料夾並更新 meta.course；同名時�
   const metas = await store.listSessionMetas();
   assert.deepEqual(metas.map((x) => x.meta.course).sort(), ["D", "D"]);
 });
+
+test("createSession：同一分鐘同標題開兩堂課，不共用資料夾", async () => {
+  const store = createSessionStore(tmpRoot());
+  const now = new Date(2026, 0, 2, 9, 5);
+  const a = await store.createSession({ course: "C", title: "T" }, now);
+  const b = await store.createSession({ course: "C", title: "T" }, now);
+  assert.notEqual(a.dir, b.dir);
+  assert.match(b.dir, /-2$/);
+});

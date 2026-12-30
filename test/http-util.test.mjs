@@ -24,3 +24,32 @@ test("isInside：擋掉同名前綴與上層路徑", () => {
   assert.equal(isInside("/a/public", "/a/public/../server.js"), false);
   assert.equal(isInside("/a/public", "/a/public"), false);
 });
+
+import { Readable } from "node:stream";
+import { isSameOriginLocal, readJsonBody } from "../lib/http-util.js";
+
+test("isSameOriginLocal：擋跨站與 DNS rebinding", () => {
+  assert.equal(isSameOriginLocal({ host: "localhost:5317" }), true);
+  assert.equal(isSameOriginLocal({ host: "127.0.0.1:5317", origin: "http://127.0.0.1:5317" }), true);
+  assert.equal(isSameOriginLocal({ host: "localhost:5317", origin: "https://evil.example" }), false);
+  assert.equal(isSameOriginLocal({ host: "evil.example:5317" }), false);
+  assert.equal(isSameOriginLocal({ host: "localhost:5317", origin: "null" }), false);
+  assert.equal(isSameOriginLocal({ host: "localhost:5317", origin: "http://localhost:9999" }), false);
+});
+
+test("readJsonBody：大小上限、壞 JSON、非物件", async () => {
+  const req = (s) => Readable.from([Buffer.from(s)]);
+  assert.deepEqual(await readJsonBody(req('{"a":1}')), { a: 1 });
+  assert.deepEqual(await readJsonBody(req("")), {});
+  await assert.rejects(readJsonBody(req("{bad")), { status: 400 });
+  await assert.rejects(readJsonBody(req("[1]")), { status: 400 });
+  await assert.rejects(readJsonBody(req("x".repeat(100)), 10), { status: 413 });
+});
+
+import { validateSessionPatch } from "../lib/routes.js";
+test("validateSessionPatch：lines / title / course 型別", () => {
+  validateSessionPatch({ lines: [{ en: "hi" }], title: "x" });
+  assert.throws(() => validateSessionPatch({ lines: "nope" }), { status: 400 });
+  assert.throws(() => validateSessionPatch({ lines: [null] }), { status: 400 });
+  assert.throws(() => validateSessionPatch({ title: 5 }), { status: 400 });
+});
