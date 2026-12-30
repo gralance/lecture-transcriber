@@ -1,5 +1,7 @@
 # 課堂逐字稿（本機即時轉寫）
 
+[![CI](https://github.com/gralance/lecture-transcriber/actions/workflows/ci.yml/badge.svg)](https://github.com/gralance/lecture-transcriber/actions/workflows/ci.yml)
+
 上課時邊聽邊轉：英文逐字稿即時出現（實測中位延遲約 0.2 秒，在本機 whisper.cpp 執行），每句確認後由伺服器送去翻譯成臺灣繁體中文（與轉寫並行，不會拖慢英文）。翻譯引擎可選：OpenAI `gpt-6-luna`（預設）、本地免費的 Hunyuan-MT-7B（llama.cpp）、或 Claude `claude-haiku-5-5`。
 
 ## 需求
@@ -41,6 +43,95 @@ npm start
 - log 標籤：`[whisper]` `[llama]` `[live]` `[zh]` `[refine]` `[api]`，後面接「課程/課堂」（翻譯再接 `#句號`），出問題時用 grep 就能縮小範圍。
 - 加速關鍵：`audio_ctx` 依音長縮短 encoder（不補滿 30 秒）、`-nlp` 關掉語言機率、不帶 prompt（會誘發重複幻覺）。每輪推理約 130–160 ms（M3 Max）。
 
+## 架構
+
+兩個版本：**個人版**（本機 Node 伺服器＋本地模型，`server.js`、`lib/`、`public/`）與**網頁版**（`web/`，GitHub Pages 靜態網站，只用 OpenAI，自備 key）。
+
+### 個人版（本機）
+
+```mermaid
+flowchart LR
+  subgraph Browser["瀏覽器 http://localhost:5317"]
+    UI["public/ 網頁<br/>首頁 / 錄音 / 課堂"]
+    Mic["麥克風 → AudioWorklet<br/>16 kHz PCM"]
+  end
+  Ext["FastTranslate 擴充功能"]
+  subgraph Node["Node 伺服器 server.js（只綁 127.0.0.1:PORT）"]
+    Routes["HTTP API lib/routes.js"]
+    WS["WebSocket /live<br/>lib/live-socket.js"]
+    Live["LiveSession<br/>LocalAgreement-2"]
+    Jobs["翻譯佇列<br/>translation-jobs / translate"]
+    ExtRoute["POST /api/ext/translate"]
+    Refine["精修 refine-queue<br/>whisper-cli + ffmpeg"]
+  end
+  Whisper["whisper-server<br/>PORT+1"]
+  Llama["llama-server 課堂翻譯<br/>PORT+2"]
+  LlamaExt["llama-server 擴充功能<br/>PORT+3"]
+  Models[("models/<br/>ggml-large-v3-turbo、HY-MT1.5-1.8B / Hunyuan-MT-7B gguf")]
+  Lectures[("~/Lectures/課程/課堂/<br/>meta.json、transcript.json、audio.m4a、*.md")]
+  Config[("~/.config/lecture-transcriber<br/>config.json（API key）")]
+  Cloud["OpenAI / Anthropic API<br/>（選用）"]
+
+  UI -- "REST" --> Routes
+  Mic -- "PCM 每 100 ms" --> WS --> Live
+  Live -- "/inference" --> Whisper
+  Live --> Jobs
+  Jobs -- "provider = local" --> Llama
+  Jobs -- "provider = openai / claude" --> Cloud
+  Ext -- "chrome-extension:// 來源" --> ExtRoute --> LlamaExt
+  Whisper --- Models
+  Llama --- Models
+  LlamaExt --- Models
+  Refine --- Models
+  Routes --> Refine
+  Live --> Lectures
+  Routes --> Lectures
+  Refine --> Lectures
+  Routes --> Config
+```
+
+### 網頁版（GitHub Pages）
+
+```mermaid
+flowchart LR
+  subgraph Pages["GitHub Pages 靜態網站 web/"]
+    WebUI["HTML / JS"]
+  end
+  subgraph Browser["使用者的瀏覽器"]
+    WebUI2["web/ 執行中"]
+    IDB[("IndexedDB<br/>課堂、逐字稿、API key")]
+  end
+  OpenAI["OpenAI API<br/>Realtime 轉寫＋翻譯"]
+  Pages -- "下載靜態檔" --> WebUI2
+  WebUI2 <--> IDB
+  WebUI2 -- "使用者自己的 key，直接連線" --> OpenAI
+```
+
+### 即時轉寫流程（目標：英文 < 1 秒）
+
+```mermaid
+sequenceDiagram
+  participant Mic as "麥克風（AudioWorklet）"
+  participant B as "瀏覽器 live.html"
+  participant S as "Node LiveSession"
+  participant W as "whisper-server"
+  participant T as "翻譯（local / OpenAI / Claude）"
+  Mic->>B: 16 kHz PCM
+  loop 每 100 ms
+    B->>S: WebSocket binary chunk
+  end
+  loop 約每 0.1 秒
+    S->>W: 尚未確認的音訊（10 秒內）
+    W-->>S: 詞＋時間戳
+    S->>S: LocalAgreement-2：連續兩次相同的字首才確認
+    S-->>B: 暫定字（灰）／確認句（英文，目標 < 1 秒）
+  end
+  S->>T: 確認的句子（與轉寫並行，不擋英文）
+  T-->>S: 臺灣繁中譯文（串流）
+  S-->>B: 中文字幕
+  S->>S: 寫入 ~/Lectures（transcript.json、audio）
+```
+
 ## 延遲測試
 ```
 npm start            # 另一個終端
@@ -53,9 +144,21 @@ npm run bench -- /tmp/t.wav
 
 ## 測試
 ```
-npm test     # 翻譯模組單元測試（全部 mock，不會呼叫付費 API）
+npm test        # 單元測試（含 web/test；全部 mock，不需要模型、網路或 API key）
+npm run check   # 所有前後端 JS 的語法檢查（CI 也會跑）
 ```
 
 ## 語言設定
 
 「⚙ 設定 → 語言」：**只聽英文**（預設，最穩）或 **自動多語言**。自動模式下，講中文的句子直接顯示（轉成臺灣繁體、不再翻譯，標記 `lang:"zh"`），其他語言照常翻成中文；匯出時中文原句在各語言選項都只輸出一次。
+
+## 隱私
+
+- **留在本機**：錄音（`audio.pcm` / `audio.m4a`）、逐字稿、筆記都存在 `~/Lectures`；設定與 API key 存在 `~/.config/lecture-transcriber/config.json`。個人版預設使用本地模型（whisper.cpp、llama.cpp），轉寫和翻譯都不離開電腦；伺服器只綁 `127.0.0.1`，並拒絕其他網站來源的請求。
+- **送到雲端（只有選用時）**：選 OpenAI / Claude 翻譯時，確認的英文句子（附前一兩句當上下文）會送到該服務；音訊不會送出。
+- **網頁版**：音訊與文字由瀏覽器直接送到 OpenAI（使用者自己的 key）；課堂與 key 只存在瀏覽器的 IndexedDB，沒有其他伺服器。
+- 這個 repo 不含任何錄音、模型或 key（`models/` 已 gitignore）。
+
+## 授權
+
+MIT，見 [LICENSE](LICENSE)。
