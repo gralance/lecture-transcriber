@@ -9,9 +9,12 @@ export default [
     languageOptions: { ecmaVersion: 2024, sourceType: "module" },
     rules: {
       "no-empty": ["error", { allowEmptyCatch: true }],
-      "max-lines-per-function": ["warn", { max: 50, skipBlankLines: true, skipComments: true, IIFEs: false }],
-      "max-depth": ["warn", 4],
-      complexity: ["warn", 15],
+      "max-lines-per-function": [
+        "error",
+        { max: 50, skipBlankLines: true, skipComments: true, IIFEs: false },
+      ],
+      "max-depth": ["error", 4],
+      complexity: ["error", 15],
       "no-unused-vars": ["error", { args: "none", caughtErrors: "none", ignoreRestSiblings: true }],
     },
   },
