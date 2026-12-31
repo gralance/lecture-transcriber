@@ -16,99 +16,115 @@ const escHtml = (s) =>
 export const MISSING_ZH = "（未翻譯）";
 const LANG_LABEL = { en: "英文", zh: "中文", both: "中英對照" };
 
+const HTML_STYLE = `body{font:15px/1.6 -apple-system,"PingFang TC",sans-serif;max-width:760px;margin:32px auto;padding:0 20px;color:#111}
+h1{font-size:22px;margin:0 0 4px}.sub{color:#666;margin-bottom:20px}.ln{margin:0 0 10px;break-inside:avoid}
+.t{color:#888;font-size:12px;margin-right:6px;font-variant-numeric:tabular-nums}.zh{color:#333}.star{background:#fff7d6}
+@media print{.noprint{display:none}body{margin:0 auto}}`;
+const PRINT_NOTE =
+  "在列印畫面選「儲存為 PDF」（iPhone/iPad：分享 → 列印 → 兩指放大預覽 → 分享 / 儲存到檔案）。";
+
+const endOf = (l) => l.end ?? l.start + 2;
+
+function txtLine(ctx, l) {
+  const [a, b] = ctx.text(l);
+  return `${ctx.timestamps ? `[${mmss(l.start)}] ` : ""}${l.star ? "★ " : ""}${a}` + (b ? `\n${b}` : "");
+}
+
+function mdLine(ctx, l) {
+  const [a, b] = ctx.text(l);
+  return (
+    `${ctx.timestamps ? `**[${mmss(l.start)}]** ` : ""}${l.star ? "⭐ " : ""}${a}` + (b ? `\n> ${b}` : "")
+  );
+}
+
+function htmlLine(ctx, l) {
+  const [a, b] = ctx.text(l);
+  const time = ctx.timestamps ? `<span class="t">${mmss(l.start)}</span>` : "";
+  const zh = b ? `<div class="zh">${escHtml(b)}</div>` : "";
+  return `<div class="ln${l.star ? " star" : ""}">${time}${l.star ? "⭐ " : ""}<span>${escHtml(a)}</span>${zh}</div>`;
+}
+
+function renderHtml(ctx) {
+  return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escHtml(ctx.title)}</title><style>
+${HTML_STYLE}</style></head><body>
+<p class="noprint" style="color:#888">${PRINT_NOTE}</p>
+<h1>${escHtml(ctx.title)}</h1><div class="sub">${escHtml(ctx.sub)}</div>
+${ctx.lines.map((l) => htmlLine(ctx, l)).join("\n")}
+<script>addEventListener('load',()=>setTimeout(()=>print(),400))</script></body></html>`;
+}
+
+const cue = (ctx, l, sep) => `${ts(l.start, sep)} --> ${ts(endOf(l), sep)}\n${ctx.text(l).join("\n")}\n`;
+
+const RENDERERS = {
+  txt: {
+    mime: "text/plain",
+    ext: "txt",
+    render: (ctx) =>
+      `${ctx.title}\n${ctx.sub ? ctx.sub + "\n" : ""}\n` +
+      ctx.lines.map((l) => txtLine(ctx, l)).join(ctx.lang === "both" ? "\n\n" : "\n") +
+      "\n",
+  },
+  md: {
+    mime: "text/markdown",
+    ext: "md",
+    render: (ctx) =>
+      `# ${ctx.title}\n\n` +
+      (ctx.sub ? `*${ctx.sub}*\n\n` : "") +
+      ctx.lines.map((l) => mdLine(ctx, l)).join("\n\n") +
+      "\n",
+  },
+  srt: {
+    mime: "application/x-subrip",
+    ext: "srt",
+    render: (ctx) => ctx.lines.map((l, k) => `${k + 1}\n${cue(ctx, l, ",")}`).join("\n"),
+  },
+  vtt: {
+    mime: "text/vtt",
+    ext: "vtt",
+    render: (ctx) => "WEBVTT\n\n" + ctx.lines.map((l) => cue(ctx, l, ".")).join("\n"),
+  },
+  html: { mime: "text/html", ext: "html", render: renderHtml },
+};
+RENDERERS.pdf = RENDERERS.html;
+
+export function lineText(lang) {
+  const zh = (l) => l.zh || MISSING_ZH;
+  return (l) => {
+    if (l.lang === "zh" || lang === "en") return [l.en];
+    return lang === "zh" ? [zh(l)] : [l.en, zh(l)];
+  };
+}
+
+export function selectLines(lines, starredOnly) {
+  const withText = (lines || []).filter((l) => l && l.en);
+  return starredOnly ? withText.filter((l) => l.star) : withText;
+}
+
+function subtitle(session, starredOnly) {
+  const date = session.createdAt ? new Date(session.createdAt).toLocaleDateString("sv-SE") : "";
+  return [session.course, date, starredOnly ? "只含重點句" : ""].filter(Boolean).join(" · ");
+}
+
 export function exportSession(session, format = "txt", opts = {}) {
   const lang = opts.lang || "en";
   if (!LANG_LABEL[lang]) throw new Error("unknown lang " + lang);
-  const timestamps = opts.timestamps !== false;
-  let lines = (session.lines || []).filter((l) => l && l.en);
-  if (opts.starredOnly) lines = lines.filter((l) => l.star);
+  const renderer = RENDERERS[format];
+  if (!renderer) throw new Error("unknown format " + format);
+  const lines = selectLines(session.lines, opts.starredOnly);
   const title = session.title || "lecture";
+  const ctx = {
+    title,
+    sub: subtitle(session, opts.starredOnly),
+    lines,
+    lang,
+    timestamps: opts.timestamps !== false,
+    text: lineText(lang),
+  };
   const base = safe(`${session.course ? session.course + " - " : ""}${title}`);
-  const zh = (l) => l.zh || MISSING_ZH;
-  const text = (l) =>
-    l.lang === "zh" ? [l.en] : lang === "en" ? [l.en] : lang === "zh" ? [zh(l)] : [l.en, zh(l)];
-  const date = session.createdAt ? new Date(session.createdAt).toLocaleDateString("sv-SE") : "";
-  const sub = [session.course, date, opts.starredOnly ? "只含重點句" : ""].filter(Boolean).join(" · ");
-  let data, mime, ext;
-  switch (format) {
-    case "txt":
-      data =
-        `${title}\n${sub ? sub + "\n" : ""}\n` +
-        lines
-          .map((l) => {
-            const [a, b] = text(l);
-            return (
-              `${timestamps ? `[${mmss(l.start)}] ` : ""}${l.star ? "★ " : ""}${a}` + (b ? `\n${b}` : "")
-            );
-          })
-          .join(lang === "both" ? "\n\n" : "\n") +
-        "\n";
-      mime = "text/plain";
-      ext = "txt";
-      break;
-    case "md":
-      data =
-        `# ${title}\n\n` +
-        (sub ? `*${sub}*\n\n` : "") +
-        lines
-          .map((l) => {
-            const [a, b] = text(l);
-            return (
-              `${timestamps ? `**[${mmss(l.start)}]** ` : ""}${l.star ? "⭐ " : ""}${a}` +
-              (b ? `\n> ${b}` : "")
-            );
-          })
-          .join("\n\n") +
-        "\n";
-      mime = "text/markdown";
-      ext = "md";
-      break;
-    case "srt":
-      data = lines
-        .map(
-          (l, k) =>
-            `${k + 1}\n${ts(l.start, ",")} --> ${ts(l.end ?? l.start + 2, ",")}\n${text(l).join("\n")}\n`,
-        )
-        .join("\n");
-      mime = "application/x-subrip";
-      ext = "srt";
-      break;
-    case "vtt":
-      data =
-        "WEBVTT\n\n" +
-        lines
-          .map((l) => `${ts(l.start, ".")} --> ${ts(l.end ?? l.start + 2, ".")}\n${text(l).join("\n")}\n`)
-          .join("\n");
-      mime = "text/vtt";
-      ext = "vtt";
-      break;
-    case "html":
-    case "pdf":
-      data = `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escHtml(title)}</title><style>
-body{font:15px/1.6 -apple-system,"PingFang TC",sans-serif;max-width:760px;margin:32px auto;padding:0 20px;color:#111}
-h1{font-size:22px;margin:0 0 4px}.sub{color:#666;margin-bottom:20px}.ln{margin:0 0 10px;break-inside:avoid}
-.t{color:#888;font-size:12px;margin-right:6px;font-variant-numeric:tabular-nums}.zh{color:#333}.star{background:#fff7d6}
-@media print{.noprint{display:none}body{margin:0 auto}}</style></head><body>
-<p class="noprint" style="color:#888">在列印畫面選「儲存為 PDF」（iPhone/iPad：分享 → 列印 → 兩指放大預覽 → 分享 / 儲存到檔案）。</p>
-<h1>${escHtml(title)}</h1><div class="sub">${escHtml(sub)}</div>
-${lines
-  .map((l) => {
-    const [a, b] = text(l);
-    return `<div class="ln${l.star ? " star" : ""}">${timestamps ? `<span class="t">${mmss(l.start)}</span>` : ""}${l.star ? "⭐ " : ""}<span>${escHtml(a)}</span>${b ? `<div class="zh">${escHtml(b)}</div>` : ""}</div>`;
-  })
-  .join("\n")}
-<script>addEventListener('load',()=>setTimeout(()=>print(),400))</script></body></html>`;
-      mime = "text/html";
-      ext = "html";
-      break;
-    default:
-      throw new Error("unknown format " + format);
-  }
-  const filename = `${base}（${LANG_LABEL[lang]}${opts.starredOnly ? "·重點" : ""}）.${ext}`;
   return {
-    filename,
-    mime: mime + "; charset=utf-8",
-    data,
+    filename: `${base}（${LANG_LABEL[lang]}${opts.starredOnly ? "·重點" : ""}）.${renderer.ext}`,
+    mime: renderer.mime + "; charset=utf-8",
+    data: renderer.render(ctx),
     missingZh: lang === "en" ? 0 : lines.filter((l) => !l.zh).length,
   };
 }
