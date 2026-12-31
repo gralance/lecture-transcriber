@@ -1,7 +1,11 @@
 import { sortRows, nextSort } from "./table-sort.js";
 
 const LOG = "[vt]";
-const escapeAttr = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const escapeAttr = (s) =>
+  String(s ?? "").replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+  );
 const cellClass = (c) => `${c.className || ""}${c.align === "end" ? " vt-end" : ""}`;
 const DEFAULT_ROW_HEIGHT = 44;
 
@@ -9,23 +13,30 @@ export function createVirtualTable(root, options) {
   const { columns, storageKey, defaultSort, rowAttrs = () => "", emptyHtml = "", overscan = 8 } = options;
   const headerColumns = columns.filter((c) => c.header !== false);
   let sort = loadSort(storageKey, columns, defaultSort);
-  let sourceRows = [], rows = [];
-  let rowHeight = DEFAULT_ROW_HEIGHT, activeIndex = -1;
-  let renderedRange = "", frame = 0;
+  let sourceRows = [],
+    rows = [];
+  let rowHeight = DEFAULT_ROW_HEIGHT,
+    activeIndex = -1;
+  let renderedRange = "",
+    frame = 0;
   const timings = { sortMs: 0, renderMs: 0 };
 
   root.classList.add("vt");
   root.setAttribute("role", "grid");
   root.tabIndex = 0;
   root.style.setProperty("--vt-cols", headerColumns.map((c) => c.width || "1fr").join(" "));
-  root.innerHTML = `<div class="vt-head" role="row">${headerColumns.map(headerCellHtml).join("")}</div>`
-    + `<div class="vt-body" role="rowgroup"><div class="vt-window"></div></div><div class="vt-empty" hidden></div>`;
-  const head = root.querySelector(".vt-head"), body = root.querySelector(".vt-body");
-  const win = root.querySelector(".vt-window"), empty = root.querySelector(".vt-empty");
+  root.innerHTML =
+    `<div class="vt-head" role="row">${headerColumns.map(headerCellHtml).join("")}</div>` +
+    `<div class="vt-body" role="rowgroup"><div class="vt-window"></div></div><div class="vt-empty" hidden></div>`;
+  const head = root.querySelector(".vt-head"),
+    body = root.querySelector(".vt-body");
+  const win = root.querySelector(".vt-window"),
+    empty = root.querySelector(".vt-empty");
   updateSortIndicators();
 
   function headerCellHtml(c) {
-    if (c.sortable === false) return `<div class="vt-th ${cellClass(c)}" role="columnheader">${c.label || ""}</div>`;
+    if (c.sortable === false)
+      return `<div class="vt-th ${cellClass(c)}" role="columnheader">${c.label || ""}</div>`;
     return `<button type="button" class="vt-th ${cellClass(c)}" role="columnheader" data-sort-key="${c.key}">${c.label}<span class="vt-arrow"></span></button>`;
   }
   function updateSortIndicators() {
@@ -52,7 +63,10 @@ export function createVirtualTable(root, options) {
     const column = columnOf(sort.key);
     rows = column ? sortRows(sourceRows, column, sort.order) : sourceRows.slice();
     timings.sortMs = performance.now() - t0;
-    if (rows.length > 2000) console.debug(`${LOG} 排序 ${sort.key} ${sort.order}：${rows.length} 筆 ${timings.sortMs.toFixed(1)} ms`);
+    if (rows.length > 2000)
+      console.debug(
+        `${LOG} 排序 ${sort.key} ${sort.order}：${rows.length} 筆 ${timings.sortMs.toFixed(1)} ms`,
+      );
   }
   function setRows(newRows) {
     sourceRows = newRows;
@@ -72,10 +86,12 @@ export function createVirtualTable(root, options) {
     return [first, last];
   }
   function rowHtml(row, index) {
-    const cells = columns.map((c) => {
-      const tip = c.tooltip ? ` title="${escapeAttr(c.tooltip(row))}"` : "";
-      return `<div class="vt-td ${cellClass(c)}" role="gridcell"${tip}>${c.render(row)}</div>`;
-    }).join("");
+    const cells = columns
+      .map((c) => {
+        const tip = c.tooltip ? ` title="${escapeAttr(c.tooltip(row))}"` : "";
+        return `<div class="vt-td ${cellClass(c)}" role="gridcell"${tip}>${c.render(row)}</div>`;
+      })
+      .join("");
     return `<div class="vt-row${index === activeIndex ? " on" : ""}" role="row" aria-rowindex="${index + 2}" data-index="${index}" ${rowAttrs(row)}>${cells}</div>`;
   }
   function render(force = false) {
@@ -95,16 +111,24 @@ export function createVirtualTable(root, options) {
   }
   function scheduleRender() {
     if (frame) return;
-    frame = requestAnimationFrame(() => { frame = 0; render(); });
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      render();
+    });
   }
   root.addEventListener("scroll", scheduleRender, { passive: true });
-  new ResizeObserver(() => { measureRowHeight(); render(true); }).observe(root);
+  new ResizeObserver(() => {
+    measureRowHeight();
+    render(true);
+  }).observe(root);
   measureRowHeight();
 
   function scrollToIndex(index) {
-    const rowTop = body.offsetTop + index * rowHeight, headHeight = head.offsetHeight;
+    const rowTop = body.offsetTop + index * rowHeight,
+      headHeight = head.offsetHeight;
     if (rowTop - headHeight < root.scrollTop) root.scrollTop = rowTop - headHeight;
-    else if (rowTop + rowHeight > root.scrollTop + root.clientHeight) root.scrollTop = rowTop + rowHeight - root.clientHeight;
+    else if (rowTop + rowHeight > root.scrollTop + root.clientHeight)
+      root.scrollTop = rowTop + rowHeight - root.clientHeight;
   }
   function moveActive(index) {
     if (!rows.length) return;
@@ -119,7 +143,8 @@ export function createVirtualTable(root, options) {
     if (e.key in moves) moveActive((activeIndex < 0 ? -1 : activeIndex) + moves[e.key]);
     else if (e.key === "Home") moveActive(0);
     else if (e.key === "End") moveActive(rows.length - 1);
-    else if (e.key === "Enter" && activeIndex >= 0) win.querySelector(`[data-index="${activeIndex}"]`)?.click();
+    else if (e.key === "Enter" && activeIndex >= 0)
+      win.querySelector(`[data-index="${activeIndex}"]`)?.click();
     else return;
     e.preventDefault();
   });
@@ -130,10 +155,17 @@ export function createVirtualTable(root, options) {
 function loadSort(storageKey, columns, fallback) {
   try {
     const s = JSON.parse(localStorage.getItem(storageKey) || "null");
-    if (s && columns.some((c) => c.key === s.key && c.sortable !== false) && (s.order === "asc" || s.order === "desc")) return s;
+    if (
+      s &&
+      columns.some((c) => c.key === s.key && c.sortable !== false) &&
+      (s.order === "asc" || s.order === "desc")
+    )
+      return s;
   } catch {}
   return { ...fallback };
 }
 function saveSort(storageKey, sort) {
-  try { localStorage.setItem(storageKey, JSON.stringify(sort)); } catch {}
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(sort));
+  } catch {}
 }

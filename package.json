@@ -8,11 +8,16 @@
     "start": "node server.js",
     "bench": "node tools/bench.js",
     "test": "node --test test/*.test.mjs web/test/*.test.mjs",
-    "check": "for f in server.js lib/*.js public/*.js web/*.js web/js/*.js; do node --check \"$f\" || exit 1; done"
+    "check": "for f in server.js lib/*.js public/*.js web/*.js web/js/*.js; do node --check \"$f\" || exit 1; done",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
     "opencc-js": "^1.4.2",
     "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.3"
   }
 }

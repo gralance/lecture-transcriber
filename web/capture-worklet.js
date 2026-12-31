@@ -1,10 +1,18 @@
 class Capture extends AudioWorkletProcessor {
-  constructor() { super(); this.ratio = sampleRate / 24000; this.pos = 0; this.out = new Int16Array(1200); this.n = 0; this.sq = 0; }
+  constructor() {
+    super();
+    this.ratio = sampleRate / 24000;
+    this.pos = 0;
+    this.out = new Int16Array(1200);
+    this.n = 0;
+    this.sq = 0;
+  }
   process(inputs) {
     const ch = inputs[0] && inputs[0][0];
     if (!ch) return true;
     for (; this.pos < ch.length; this.pos += this.ratio) {
-      const i = Math.floor(this.pos), f = this.pos - i;
+      const i = Math.floor(this.pos),
+        f = this.pos - i;
       this.put(ch[i] * (1 - f) + (ch[i + 1] ?? ch[i]) * f);
     }
     this.pos -= ch.length;
@@ -17,8 +25,10 @@ class Capture extends AudioWorkletProcessor {
     if (this.n === this.out.length) {
       const rms = Math.sqrt(this.sq / this.n);
       this.port.postMessage({ pcm: this.out.buffer, rms }, [this.out.buffer]);
-      this.out = new Int16Array(1200); this.n = 0; this.sq = 0;
+      this.out = new Int16Array(1200);
+      this.n = 0;
+      this.sq = 0;
     }
   }
 }
-registerProcessor('capture', Capture);
+registerProcessor("capture", Capture);

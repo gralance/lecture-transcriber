@@ -58,7 +58,8 @@ import { APP_CSP, EXPORT_CSP, SECURITY_HEADERS } from "../lib/http-util.js";
 test("CSP：頁面禁止 inline script、物件、外框；匯出頁在沙箱裡", () => {
   assert.match(APP_CSP, /script-src 'self';/);
   assert.doesNotMatch(APP_CSP, /script-src[^;]*unsafe/);
-  for (const d of ["object-src 'none'", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'none'"]) assert.ok(APP_CSP.includes(d), d);
+  for (const d of ["object-src 'none'", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'none'"])
+    assert.ok(APP_CSP.includes(d), d);
   assert.match(EXPORT_CSP, /sandbox allow-scripts allow-modals/);
   assert.doesNotMatch(EXPORT_CSP, /allow-same-origin/);
   assert.equal(SECURITY_HEADERS["x-content-type-options"], "nosniff");

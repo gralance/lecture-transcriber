@@ -27,15 +27,21 @@ const live = new Map();
 const liveByDir = new Map();
 
 const whisper = createWhisperServer({
-  port: PORT + 1, model: WHISPER_MODEL, threads: +process.env.WHISPER_THREADS || 8,
+  port: PORT + 1,
+  model: WHISPER_MODEL,
+  threads: +process.env.WHISPER_THREADS || 8,
   getLanguage: () => getConfig().language,
 });
 whisper.start();
 
-const llama = createLlama({ port: PORT + 2, model: () => path.resolve(DIR, "models", getConfig().localModel) });
+const llama = createLlama({
+  port: PORT + 2,
+  model: () => path.resolve(DIR, "models", getConfig().localModel),
+});
 const translator = createTranslator({ getConfig, ensureLocal: () => llama.ensure() });
 function syncLocalModel() {
-  if (getConfig().provider === "local" && !process.env.TRANSLATE_MOCK) llama.ensure().catch((e) => console.error("[llama]", e.message));
+  if (getConfig().provider === "local" && !process.env.TRANSLATE_MOCK)
+    llama.ensure().catch((e) => console.error("[llama]", e.message));
   else llama.stop();
 }
 
@@ -45,14 +51,19 @@ const refineQueue = createRefineQueue({
   afterRefine: (dir) => zhJobs.translateMissing(dir),
 });
 const zhJobs = createTranslationJobs({
-  translator, store, getConfig,
+  translator,
+  store,
+  getConfig,
   liveSessionFor: (dir) => liveByDir.get(dir),
   isFrozen: refineQueue.isFrozen,
 });
 
 function createSession(ws, dir) {
   const s = new LiveSession(ws, dir, {
-    store, whisper, translator, getConfig,
+    store,
+    whisper,
+    translator,
+    getConfig,
     queueTranslation: zhJobs.queueLine,
     isFrozen: refineQueue.isFrozen,
     onClosed: (session) => {
@@ -69,21 +80,41 @@ const extTranslate = createExtTranslate({
   port: PORT + 3,
   modelPath: (file) => path.resolve(DIR, "models", file),
 });
-const availableModels = () => LOCAL_MODELS.map((m) => m.file).filter((f) => process.env.TRANSLATE_MOCK || fs.existsSync(path.resolve(DIR, "models", f)));
+const availableModels = () =>
+  LOCAL_MODELS.map((m) => m.file).filter(
+    (f) => process.env.TRANSLATE_MOCK || fs.existsSync(path.resolve(DIR, "models", f)),
+  );
 const openaiApi = createOpenAiApi({
-  engine: extTranslate.engine, availableModels,
-  defaultModel: () => (availableModels().includes(getConfig().localModel) ? getConfig().localModel : availableModels()[0] || getConfig().localModel),
+  engine: extTranslate.engine,
+  availableModels,
+  defaultModel: () =>
+    availableModels().includes(getConfig().localModel)
+      ? getConfig().localModel
+      : availableModels()[0] || getConfig().localModel,
 });
 const handleApi = createRoutes({
-  store, live, translator, zhJobs, refineQueue, whisper,
+  store,
+  live,
+  translator,
+  zhJobs,
+  refineQueue,
+  whisper,
   publicDir: path.join(DIR, "public"),
   closeLive: (id, s) => liveSocket.closeSession(id, s),
-  onConfigSaved: () => { syncLocalModel(); translator.kick(); },
+  onConfigSaved: () => {
+    syncLocalModel();
+    translator.kick();
+  },
 });
 const server = http.createServer((req, res) => openaiApi.handle(req, res) || handleApi(req, res));
 liveSocket = attachLiveSocket(server, { store, live, createSession });
 
-const stopChildren = () => { whisper.stop(); llama.stop(); extTranslate.stop(); stopRefineChildren(); };
+const stopChildren = () => {
+  whisper.stop();
+  llama.stop();
+  extTranslate.stop();
+  stopRefineChildren();
+};
 for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => process.exit(0));
 process.on("exit", stopChildren);
 

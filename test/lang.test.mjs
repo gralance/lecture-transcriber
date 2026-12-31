@@ -15,7 +15,10 @@ test("isMostlyChinese", () => {
 test("joinWords: spaces for English, none between CJK", () => {
   assert.equal(joinWords(["Hello", "world", "."]), "Hello world.");
   assert.equal(joinWords(["我們", "今天", "談", "熵", "。"]), "我們今天談熵。");
-  assert.equal(joinWords(["我們", "談", "entropy", "這個", "概念", "，", "OK"]), "我們談 entropy 這個概念，OK");
+  assert.equal(
+    joinWords(["我們", "談", "entropy", "這個", "概念", "，", "OK"]),
+    "我們談 entropy 這個概念，OK",
+  );
   assert.equal(startsCJK("  熵"), true);
   assert.equal(startsCJK("a"), false);
 });

@@ -23,10 +23,14 @@ test("withFile：同一資料夾的讀改寫依序進行，不會互相覆蓋", 
   const store = createSessionStore(tmpRoot());
   const { dir } = await store.createSession({ course: "C", title: "T" });
   await store.writeTranscript(dir, { lines: [] });
-  await Promise.all(Array.from({ length: 20 }, (_, i) => store.updateTranscript(dir, async (t) => {
-    await new Promise((r) => setTimeout(r, Math.random() * 5));
-    t.lines.push({ i, en: "x" + i });
-  })));
+  await Promise.all(
+    Array.from({ length: 20 }, (_, i) =>
+      store.updateTranscript(dir, async (t) => {
+        await new Promise((r) => setTimeout(r, Math.random() * 5));
+        t.lines.push({ i, en: "x" + i });
+      }),
+    ),
+  );
   assert.equal((await store.readTranscript(dir)).lines.length, 20);
 });
 
@@ -48,7 +52,9 @@ test("listSessionMetas：快取 meta、寫入時更新、資料夾消失時移�
   const { dir } = await store.createSession({ course: "C", title: "A" });
   await store.createSession({ course: "D", title: "B" }, new Date(2026, 0, 1));
   assert.equal((await store.listSessionMetas()).length, 2);
-  await store.updateMeta(dir, (m) => { m.title = "A2"; });
+  await store.updateMeta(dir, (m) => {
+    m.title = "A2";
+  });
   assert.ok((await store.listSessionMetas()).some((x) => x.meta.title === "A2"));
   await store.moveToTrash(dir);
   assert.equal((await store.listSessionMetas()).length, 1);

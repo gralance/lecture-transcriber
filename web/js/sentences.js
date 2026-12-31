@@ -8,7 +8,7 @@ export function splitSentences(text) {
   while ((m = re.exec(text))) {
     const end = m.index + m[0].length;
     const piece = text.slice(start, end);
-    if (m[0] === '.' && (ABBR.test(piece) || /(?:^|[\s.])[A-Z]\.$/.test(piece))) continue;
+    if (m[0] === "." && (ABBR.test(piece) || /(?:^|[\s.])[A-Z]\.$/.test(piece))) continue;
     if (piece.trim()) out.push({ text: piece.trim(), from: start, to: end, complete: true });
     start = end;
   }
@@ -18,18 +18,26 @@ export function splitSentences(text) {
 }
 
 export class Assembler {
-  constructor({ maxChars = 220 } = {}) { this.maxChars = maxChars; this.rest = null; }
-  get pending() { return this.rest ? this.rest.text : ''; }
+  constructor({ maxChars = 220 } = {}) {
+    this.maxChars = maxChars;
+    this.rest = null;
+  }
+  get pending() {
+    return this.rest ? this.rest.text : "";
+  }
   push(text, start, end, { flush = false } = {}) {
-    text = String(text || '').replace(/\s+/g, ' ').trim();
+    text = String(text || "")
+      .replace(/\s+/g, " ")
+      .trim();
     let segs = [];
     if (this.rest) segs.push(this.rest);
     if (text) segs.push({ text, start, end });
     this.rest = null;
     if (!segs.length) return [];
-    let full = '', marks = [];
+    let full = "",
+      marks = [];
     for (const s of segs) {
-      if (full) full += ' ';
+      if (full) full += " ";
       marks.push({ at: full.length, len: s.text.length, start: s.start, end: s.end });
       full += s.text;
     }
@@ -51,6 +59,8 @@ export class Assembler {
     }
     return out;
   }
-  flush(end) { return this.push('', end, end, { flush: true }); }
+  flush(end) {
+    return this.push("", end, end, { flush: true });
+  }
 }
 const round = (x) => Math.round(x * 100) / 100;

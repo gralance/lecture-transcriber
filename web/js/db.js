@@ -1,6 +1,7 @@
-const DB = 'lecture-transcriber', VER = 2;
-const LOG = '[db]';
-const HEAVY_FIELDS = ['lines', 'audioParts', 'refined'];
+const DB = "lecture-transcriber",
+  VER = 2;
+const LOG = "[db]";
+const HEAVY_FIELDS = ["lines", "audioParts", "refined"];
 
 export function metaOf(session) {
   const meta = { ...session };
@@ -14,10 +15,10 @@ function open() {
     const r = indexedDB.open(DB, VER);
     r.onupgradeneeded = (e) => {
       const d = r.result;
-      if (!d.objectStoreNames.contains('sessions')) d.createObjectStore('sessions', { keyPath: 'id' });
-      if (!d.objectStoreNames.contains('chunks')) d.createObjectStore('chunks');
-      if (!d.objectStoreNames.contains('meta')) {
-        d.createObjectStore('meta', { keyPath: 'id' });
+      if (!d.objectStoreNames.contains("sessions")) d.createObjectStore("sessions", { keyPath: "id" });
+      if (!d.objectStoreNames.contains("chunks")) d.createObjectStore("chunks");
+      if (!d.objectStoreNames.contains("meta")) {
+        d.createObjectStore("meta", { keyPath: "id" });
         if (e.oldVersion >= 1) migrateMetaFromSessions(r.transaction);
       }
     };
@@ -26,30 +27,46 @@ function open() {
   }));
 }
 function migrateMetaFromSessions(tx) {
-  const meta = tx.objectStore('meta');
+  const meta = tx.objectStore("meta");
   let n = 0;
-  tx.objectStore('sessions').openCursor().onsuccess = (e) => {
+  tx.objectStore("sessions").openCursor().onsuccess = (e) => {
     const cursor = e.target.result;
-    if (!cursor) { console.log(`${LOG} 升級到 v2：建立 ${n} 筆課堂中繼資料`); return; }
-    meta.put(metaOf(cursor.value)); n++;
+    if (!cursor) {
+      console.log(`${LOG} 升級到 v2：建立 ${n} 筆課堂中繼資料`);
+      return;
+    }
+    meta.put(metaOf(cursor.value));
+    n++;
     cursor.continue();
   };
 }
-const req = (r) => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
-const done = (tx) => new Promise((res, rej) => { tx.oncomplete = () => res(); tx.onerror = tx.onabort = () => rej(tx.error); });
-async function store(name, mode = 'readonly') { return (await open()).transaction(name, mode).objectStore(name); }
+const req = (r) =>
+  new Promise((res, rej) => {
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+const done = (tx) =>
+  new Promise((res, rej) => {
+    tx.oncomplete = () => res();
+    tx.onerror = tx.onabort = () => rej(tx.error);
+  });
+async function store(name, mode = "readonly") {
+  return (await open()).transaction(name, mode).objectStore(name);
+}
 
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-const byNewestFirst = (a, b) => (b.createdAt || '').localeCompare(a.createdAt || '');
+const byNewestFirst = (a, b) => (b.createdAt || "").localeCompare(a.createdAt || "");
 export async function listSessions() {
-  return (await req((await store('meta')).getAll())).sort(byNewestFirst);
+  return (await req((await store("meta")).getAll())).sort(byNewestFirst);
 }
-export async function getSession(id) { return req((await store('sessions')).get(id)); }
+export async function getSession(id) {
+  return req((await store("sessions")).get(id));
+}
 export async function putSession(s) {
   s.updatedAt = new Date().toISOString();
-  const tx = (await open()).transaction(['sessions', 'meta'], 'readwrite');
-  tx.objectStore('sessions').put(s);
-  tx.objectStore('meta').put(metaOf(s));
+  const tx = (await open()).transaction(["sessions", "meta"], "readwrite");
+  tx.objectStore("sessions").put(s);
+  tx.objectStore("meta").put(metaOf(s));
   return done(tx);
 }
 export async function updateSession(id, change) {
@@ -60,15 +77,16 @@ export async function updateSession(id, change) {
   return s;
 }
 export async function deleteSession(id) {
-  const tx = (await open()).transaction(['sessions', 'meta', 'chunks'], 'readwrite');
-  tx.objectStore('sessions').delete(id);
-  tx.objectStore('meta').delete(id);
-  tx.objectStore('chunks').delete(IDBKeyRange.bound([id], [id, []]));
+  const tx = (await open()).transaction(["sessions", "meta", "chunks"], "readwrite");
+  tx.objectStore("sessions").delete(id);
+  tx.objectStore("meta").delete(id);
+  tx.objectStore("chunks").delete(IDBKeyRange.bound([id], [id, []]));
   return done(tx);
 }
 export async function searchLines(query, limit = 50) {
-  const q = query.toLowerCase(), hits = [];
-  const sessions = await store('sessions');
+  const q = query.toLowerCase(),
+    hits = [];
+  const sessions = await store("sessions");
   return new Promise((res, rej) => {
     const r = sessions.openCursor();
     r.onerror = () => rej(r.error);
@@ -77,15 +95,26 @@ export async function searchLines(query, limit = 50) {
       if (!cursor || hits.length >= limit) return res(hits);
       for (const line of cursor.value.lines || []) {
         if (hits.length >= limit) break;
-        if (((line.en || '') + ' ' + (line.zh || '')).toLowerCase().includes(q)) hits.push({ session: metaOf(cursor.value), line });
+        if (((line.en || "") + " " + (line.zh || "")).toLowerCase().includes(q))
+          hits.push({ session: metaOf(cursor.value), line });
       }
       cursor.continue();
     };
   });
 }
-export async function putChunk(id, part, seq, blob) { return req((await store('chunks', 'readwrite')).put(blob, [id, part, seq])); }
+export async function putChunk(id, part, seq, blob) {
+  return req((await store("chunks", "readwrite")).put(blob, [id, part, seq]));
+}
 export async function getPartBlob(id, part, mime) {
-  const blobs = await req((await store('chunks')).getAll(IDBKeyRange.bound([id, part], [id, part, Infinity])));
+  const blobs = await req(
+    (await store("chunks")).getAll(IDBKeyRange.bound([id, part], [id, part, Infinity])),
+  );
   return blobs.length ? new Blob(blobs, { type: mime || blobs[0].type }) : null;
 }
-export async function persist() { try { return await navigator.storage?.persist?.(); } catch { return false; } }
+export async function persist() {
+  try {
+    return await navigator.storage?.persist?.();
+  } catch {
+    return false;
+  }
+}

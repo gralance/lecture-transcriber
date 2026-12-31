@@ -4,7 +4,8 @@ const DEF = { lang: "en", format: "txt", ts: true, starred: false };
 let el;
 function build() {
   el = document.createElement("div");
-  el.className = "mask"; el.id = "expMask";
+  el.className = "mask";
+  el.id = "expMask";
   el.innerHTML = `<form class="modal" id="expForm">
     <h2>⬇ ${t("exp.title")}</h2>
     <div class="field"><label>${t("exp.content")}</label>
@@ -23,13 +24,23 @@ function build() {
   </form>`;
   document.body.append(el);
   const f = el.querySelector("form");
-  const sync = () => { const sub = f.format.value === "srt" || f.format.value === "vtt"; f.ts.disabled = sub; };
+  const sync = () => {
+    const sub = f.format.value === "srt" || f.format.value === "vtt";
+    f.ts.disabled = sub;
+  };
   f.format.onchange = sync;
   el.querySelector("#expCancel").onclick = () => el.classList.remove("show");
-  el.onclick = (e) => { if (e.target === el) el.classList.remove("show"); };
+  el.onclick = (e) => {
+    if (e.target === el) el.classList.remove("show");
+  };
   f.onsubmit = (e) => {
     e.preventDefault();
-    const p = { lang: f.lang.value || "en", format: f.format.value, ts: f.ts.checked, starred: f.starred.checked };
+    const p = {
+      lang: f.lang.value || "en",
+      format: f.format.value,
+      ts: f.ts.checked,
+      starred: f.starred.checked,
+    };
     localStorage[KEY] = JSON.stringify(p);
     const url = `/api/sessions/${el.dataset.id}/export?format=${p.format}&lang=${p.lang}&ts=${p.ts ? 1 : 0}&starred=${p.starred ? 1 : 0}`;
     if (p.format === "pdf") window.open(url, "_blank");
@@ -41,11 +52,19 @@ function build() {
 }
 export function openExport(id) {
   if (!el) build();
-  let p = DEF; try { p = { ...DEF, ...JSON.parse(localStorage[KEY] || "{}") }; } catch {}
+  let p = DEF;
+  try {
+    p = { ...DEF, ...JSON.parse(localStorage[KEY] || "{}") };
+  } catch {}
   const f = el.querySelector("form");
   el.dataset.id = id;
-  f.querySelector(`input[name=lang][value="${["en", "zh", "both"].includes(p.lang) ? p.lang : "en"}"]`).checked = true;
-  f.format.value = p.format; f.ts.checked = p.ts; f.starred.checked = p.starred; f._sync();
+  f.querySelector(
+    `input[name=lang][value="${["en", "zh", "both"].includes(p.lang) ? p.lang : "en"}"]`,
+  ).checked = true;
+  f.format.value = p.format;
+  f.ts.checked = p.ts;
+  f.starred.checked = p.starred;
+  f._sync();
   el.querySelector("#expHint").textContent = "";
   el.classList.add("show");
 }

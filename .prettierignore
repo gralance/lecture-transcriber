@@ -1,0 +1,8 @@
+node_modules/
+models/
+private/
+.claude/
+*.html
+*.json
+*.md
+*.svg

@@ -1,4 +1,3 @@
-
 export const collator = new Intl.Collator("zh-Hant-TW", { numeric: true, sensitivity: "base" });
 
 export function sortValueOf(column, row) {
@@ -25,6 +24,7 @@ export function sortRows(rows, column, order = "asc") {
 }
 
 export function nextSort(current, column) {
-  if (current?.key === column.key) return { key: column.key, order: current.order === "asc" ? "desc" : "asc" };
+  if (current?.key === column.key)
+    return { key: column.key, order: current.order === "asc" ? "desc" : "asc" };
   return { key: column.key, order: column.type === "number" ? "desc" : "asc" };
 }
