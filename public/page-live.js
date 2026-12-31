@@ -16,8 +16,7 @@ let lines = [],
   recording = false,
   stopping = false,
   sentSec = 0,
-  baseSec = 0,
-  startedAt = 0;
+  baseSec = 0;
 let showZh = localStorage.showZh !== "0",
   fs = +localStorage.fs || 17,
   follow = true;
@@ -304,7 +303,6 @@ async function start() {
     }
     attach(s);
     recording = true;
-    startedAt = performance.now();
     $("#ov").classList.remove("show");
     status(`🎙 ${micLabel}`);
     setTimeout(() => {

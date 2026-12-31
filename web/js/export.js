@@ -6,7 +6,7 @@ function ts(sec, sep) {
 const mmss = (s) =>
   (s >= 3600 ? pad(Math.floor(s / 3600)) + ":" : "") +
   `${pad(Math.floor(s / 60) % 60)}:${pad(Math.floor(s % 60))}`;
-const safe = (s) => (s || "lecture").replace(/[\/\\:*?"<>|]+/g, "_").trim();
+const safe = (s) => (s || "lecture").replace(/[/\\:*?"<>|]+/g, "_").trim();
 const escHtml = (s) =>
   String(s ?? "").replace(
     /[&<>"']/g,
