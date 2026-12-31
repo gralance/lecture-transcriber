@@ -6,3 +6,4 @@ private/
 *.json
 *.md
 *.svg
+web/js/vendor/

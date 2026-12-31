@@ -3,12 +3,15 @@ import prettier from "eslint-config-prettier";
 import globals from "globals";
 
 export default [
-  { ignores: ["node_modules/**", "models/**", "private/**", ".claude/**"] },
+  { ignores: ["node_modules/**", "models/**", "private/**", ".claude/**", "web/js/vendor/**"] },
   js.configs.recommended,
   {
     languageOptions: { ecmaVersion: 2024, sourceType: "module" },
     rules: {
       "no-empty": ["error", { allowEmptyCatch: true }],
+      "max-lines-per-function": ["warn", { max: 50, skipBlankLines: true, skipComments: true, IIFEs: false }],
+      "max-depth": ["warn", 4],
+      complexity: ["warn", 15],
       "no-unused-vars": ["error", { args: "none", caughtErrors: "none", ignoreRestSiblings: true }],
     },
   },
