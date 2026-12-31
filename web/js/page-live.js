@@ -195,90 +195,118 @@ function pickMime() {
     if (window.MediaRecorder?.isTypeSupported?.(m)) return m;
   return "";
 }
+const audioConstraints = (micId, noiseSuppression) => ({
+  echoCancellation: false,
+  noiseSuppression,
+  autoGainControl: true,
+  channelCount: 1,
+  ...(micId ? { deviceId: { exact: micId } } : {}),
+});
+
+async function openCapture() {
+  ctx = new AudioContext();
+  const resumed = ctx.resume();
+  const micId = !ios && localStorage.micId;
+  const audio = audioConstraints(micId, localStorage.noiseSuppression === "1");
+  stream = await navigator.mediaDevices.getUserMedia({ audio });
+  await resumed;
+  await ctx.audioWorklet.addModule("capture-worklet.js");
+  node = new AudioWorkletNode(ctx, "capture");
+  ctx.createMediaStreamSource(stream).connect(node);
+  const mute = ctx.createGain();
+  mute.gain.value = 0;
+  node.connect(mute).connect(ctx.destination);
+}
+
+function fatalMessage(e) {
+  return "⚠ " + t("rt.fatal", { msg: e.status === 401 ? t("web.keyInvalidApi") : e.message });
+}
+
+function createTranscriber() {
+  return new Transcriber({
+    onPartial: (text) => {
+      partial = text;
+      showPartial();
+    },
+    onFinal: ({ text, start, end }) => {
+      emit(asm.push(text, start, end));
+      showPartial();
+    },
+    onIdle: () => {
+      emit(asm.flush(curSec()));
+      showPartial();
+    },
+    onStatus: (text, w) => status(text, w),
+    onFatal: (e) => status(fatalMessage(e), true),
+  });
+}
+
+async function connectTranscriber(base) {
+  tr = createTranscriber();
+  tr.setBase(base);
+  node.port.onmessage = (e) => {
+    if (recording) tr.audio(e.data.pcm, e.data.rms);
+  };
+  await tr.connect();
+}
+
+function startAudioRecorder(base) {
+  const mime = pickMime();
+  rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+  S.audioParts ||= [];
+  part = S.audioParts.length;
+  seq = 0;
+  S.audioParts.push({ offset: base, mime: rec.mimeType || mime || "audio/mp4" });
+  const myPart = part;
+  rec.ondataavailable = (e) => {
+    if (e.data?.size) chunkSaves.push(putChunk(id, myPart, seq++, e.data));
+  };
+  rec.start(5000);
+}
+
+function showRecording() {
+  $("#ov").classList.remove("show");
+  $("#timer").hidden = false;
+  $("#bStop").disabled = false;
+  const label = stream.getAudioTracks()[0]?.label;
+  status(label ? "🎙 " + label : "");
+  clearTimeout(stTimer);
+  stTimer = setTimeout(() => {
+    if ($("#status").textContent.startsWith("🎙")) status("");
+  }, 4000);
+}
+
+function markRecording() {
+  stream.getAudioTracks()[0].addEventListener("ended", () => {
+    if (recording && !stopping) interrupted(t("mic.systemInterrupted"));
+  });
+  recording = true;
+  S.status = "recording";
+  save(true);
+  showRecording();
+  keepAwake();
+}
+
+async function startFailed(e) {
+  await teardown();
+  $("#ovGo").disabled = false;
+  ovMsg(`⚠ ${MIC_ERR[e.name] || t("mic.cannotStart", { msg: e.message })}（${e.name || "Error"}）`);
+  $("#ov").classList.add("show");
+}
+
 async function start() {
   if (!getKey()) return ovMsg("⚠ " + MIC_ERR.NoKey);
   if (!navigator.mediaDevices?.getUserMedia) return ovMsg("⚠ " + t("mic.unsupported"));
   $("#ovGo").disabled = true;
   ovMsg(t("mic.opening"));
   try {
-    ctx = new AudioContext();
-    const resumed = ctx.resume();
-    const micId = !ios && localStorage.micId;
-    const audio = {
-      echoCancellation: false,
-      noiseSuppression: localStorage.noiseSuppression === "1",
-      autoGainControl: true,
-      channelCount: 1,
-      ...(micId ? { deviceId: { exact: micId } } : {}),
-    };
-    stream = await navigator.mediaDevices.getUserMedia({ audio });
-    await resumed;
-    await ctx.audioWorklet.addModule("capture-worklet.js");
-    node = new AudioWorkletNode(ctx, "capture");
-    const src = ctx.createMediaStreamSource(stream);
-    src.connect(node);
-    const mute = ctx.createGain();
-    mute.gain.value = 0;
-    node.connect(mute).connect(ctx.destination);
-
+    await openCapture();
     const base = S.duration || 0;
-    tr = new Transcriber({
-      onPartial: (t) => {
-        partial = t;
-        showPartial();
-      },
-      onFinal: ({ text, start, end }) => {
-        emit(asm.push(text, start, end));
-        showPartial();
-      },
-      onIdle: () => {
-        emit(asm.flush(curSec()));
-        showPartial();
-      },
-      onStatus: (t, w) => status(t, w),
-      onFatal: (e) => {
-        status("⚠ " + t("rt.fatal", { msg: e.status === 401 ? t("web.keyInvalidApi") : e.message }), true);
-      },
-    });
-    tr.setBase(base);
-    node.port.onmessage = (e) => {
-      if (recording) tr.audio(e.data.pcm, e.data.rms);
-    };
-    await tr.connect();
-
-    const mime = pickMime();
-    rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
-    S.audioParts ||= [];
-    part = S.audioParts.length;
-    seq = 0;
-    S.audioParts.push({ offset: base, mime: rec.mimeType || mime || "audio/mp4" });
-    const myPart = part;
-    rec.ondataavailable = (e) => {
-      if (e.data?.size) chunkSaves.push(putChunk(id, myPart, seq++, e.data));
-    };
-    rec.start(5000);
-
-    stream.getAudioTracks()[0].addEventListener("ended", () => {
-      if (recording && !stopping) interrupted(t("mic.systemInterrupted"));
-    });
-    recording = true;
-    S.status = "recording";
-    save(true);
-    $("#ov").classList.remove("show");
-    $("#timer").hidden = false;
-    $("#bStop").disabled = false;
-    const label = stream.getAudioTracks()[0]?.label;
-    status(label ? "🎙 " + label : "");
-    clearTimeout(stTimer);
-    stTimer = setTimeout(() => {
-      if ($("#status").textContent.startsWith("🎙")) status("");
-    }, 4000);
-    keepAwake();
+    await connectTranscriber(base);
+    startAudioRecorder(base);
+    markRecording();
   } catch (e) {
-    await teardown();
-    $("#ovGo").disabled = false;
-    ovMsg(`⚠ ${MIC_ERR[e.name] || t("mic.cannotStart", { msg: e.message })}（${e.name || "Error"}）`);
-    $("#ov").classList.add("show");
+    await startFailed(e);
   }
 }
 async function keepAwake() {
