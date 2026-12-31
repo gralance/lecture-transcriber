@@ -65,7 +65,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "s" && !e.metaKey &&
 function fillProv(c) {
   // 本地模型各佔一個選項，值為 "local:<gguf 檔名>"
   const locals = (c.localModels || [{ file: c.localModel, label: "Hunyuan-MT-7B" + t("live.localTag") }]).map((m) => ["local:" + m.file, m.label, m.available !== false]);
-  const opts = [["openai", "GPT-6 Luna（OpenAI）", c.hasOpenaiKey], ...locals, ["claude", "Claude Haiku 5.5", c.hasAnthropicKey]];
+  const opts = [["openai", "GPT-6 Luna（OpenAI）", c.hasOpenaiKey], ...locals, ["claude", "Claude Haiku 5.5", c.hasAnthropicKey], ["custom", t("live.customOpt", { model: c.customModel || "?" }), c.customReady]];
   const cur = c.provider === "local" ? "local:" + c.localModel : c.provider;
   $("#selProv").innerHTML = opts.filter(([v, , ok]) => ok || v === cur).map(([v, t]) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(t)}</option>`).join("");
 }

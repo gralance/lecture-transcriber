@@ -184,7 +184,9 @@ function fillModelSelect(provider) {
 }
 $("#btnSet").onclick = async () => {
   cfg = await api("/api/config");
-  $("#sProv").value = cfg.provider; fillModelSelect(cfg.provider);
+  $("#sProv").value = cfg.provider; fillModelSelect(cfg.provider); showProviderFields(cfg.provider);
+  $("#sCuUrl").value = cfg.customBaseUrl || ""; $("#sCuModel").value = cfg.customModel || ""; $("#sCuKey").value = ""; $("#sCuMsg").textContent = "";
+  $("#sCuState").textContent = cfg.hasCustomKey ? `（…${cfg.customKeyTail}）` : t("set.keyUnset");
   $("#sOaKey").value = ""; $("#sAnKey").value = ""; $("#sAuto").checked = cfg.autoRefine; $("#sLiveZh").checked = cfg.liveZh !== false; $("#sNoise").checked = !!cfg.noiseSuppression; $("#sLang").value = cfg.language === "auto" ? "auto" : "en";
   $("#sOaState").textContent = cfg.openaiKeySource === "env" ? t("set.keyFromEnv") : t(cfg.hasOpenaiKey ? "set.keySet" : "set.keyUnset");
   $("#sImportMsg").textContent = "";
@@ -192,7 +194,19 @@ $("#btnSet").onclick = async () => {
   $("#sUiLang").value = getLang();
   $("#setMask").classList.add("show");
 };
-$("#sProv").onchange = () => fillModelSelect($("#sProv").value);
+/** 自訂服務：顯示網址/模型/key 欄位，隱藏模型下拉選單 */
+function showProviderFields(p) {
+  $("#sCustom").hidden = p !== "custom";
+  $("#sModelField").hidden = p === "custom";
+  if (p !== "custom") fillModelSelect(p);
+}
+$("#sProv").onchange = () => showProviderFields($("#sProv").value);
+// 測試連線：由伺服器 GET {base}/models（key 不經過網頁回傳）
+$("#sCuTest").onclick = async () => {
+  $("#sCuMsg").textContent = t("web.testing");
+  const r = await api("/api/config/test-custom", { method: "POST", body: { baseUrl: $("#sCuUrl").value, key: $("#sCuKey").value } }).catch((e) => ({ ok: false, error: e.message }));
+  $("#sCuMsg").textContent = r.ok ? t("set.testOk", { n: r.models.length }) + (r.models.length ? "：" + r.models.slice(0, 8).join(", ") : "") : t("set.testFail") + r.error;
+};
 // 只有使用者按下按鈕才讀取 FastTranslate 擴充套件裡的 key（存進本機設定檔，只顯示末四碼）
 $("#sImportKey").onclick = async () => {
   const r = await api("/api/config/import-ext-key", { method: "POST", body: {} }).catch((e) => ({ ok: false, error: e.message }));
@@ -203,7 +217,8 @@ $("#sCancel").onclick = () => $("#setMask").classList.remove("show");
 $("#setForm").onsubmit = async (e) => {
   e.preventDefault();
   const p = $("#sProv").value;
-  await api("/api/config", { method: "POST", body: { provider: p, [p === "claude" ? "claudeModel" : p === "local" ? "localModel" : "openaiModel"]: $("#sModel").value, openaiKey: $("#sOaKey").value, anthropicKey: $("#sAnKey").value, autoRefine: $("#sAuto").checked, liveZh: $("#sLiveZh").checked, noiseSuppression: $("#sNoise").checked, language: $("#sLang").value, uiLang: $("#sUiLang").value } });
+  const modelField = p === "custom" ? {} : { [p === "claude" ? "claudeModel" : p === "local" ? "localModel" : "openaiModel"]: $("#sModel").value };
+  await api("/api/config", { method: "POST", body: { provider: p, ...modelField, customBaseUrl: $("#sCuUrl").value, customModel: $("#sCuModel").value, customKey: $("#sCuKey").value, openaiKey: $("#sOaKey").value, anthropicKey: $("#sAnKey").value, autoRefine: $("#sAuto").checked, liveZh: $("#sLiveZh").checked, noiseSuppression: $("#sNoise").checked, language: $("#sLang").value, uiLang: $("#sUiLang").value } });
   $("#setMask").classList.remove("show");
   if ($("#sUiLang").value !== getLang()) { setLang($("#sUiLang").value); return location.reload(); }
   engine();

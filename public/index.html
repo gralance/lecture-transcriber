@@ -56,8 +56,13 @@
 <div class="mask" id="setMask">
   <form class="modal" id="setForm" autocomplete="off">
     <h2 data-i18n="home.settings">⚙ 設定</h2>
-    <div class="field"><label data-i18n="set.provider">中文翻譯服務</label><select id="sProv"><option value="openai">OpenAI</option><option value="local" data-i18n="set.localFree">本地模型（免費）</option><option value="claude">Claude（Anthropic）</option></select></div>
-    <div class="field"><label data-i18n="set.model">模型</label><select id="sModel"></select></div>
+    <div class="field"><label data-i18n="set.provider">中文翻譯服務</label><select id="sProv"><option value="openai">OpenAI</option><option value="local" data-i18n="set.localFree">本地模型（免費）</option><option value="claude">Claude（Anthropic）</option><option value="custom" data-i18n="set.customProv">自訂（OpenAI 相容）</option></select></div>
+    <div class="field" id="sModelField"><label data-i18n="set.model">模型</label><select id="sModel"></select></div>
+    <div id="sCustom" hidden>
+      <div class="field"><label data-i18n="set.customUrl">服務網址（OpenAI 相容 base URL）</label><input type="url" id="sCuUrl" placeholder="http://localhost:11434/v1"></div>
+      <div class="field"><label data-i18n="set.customModel">模型名稱</label><input type="text" id="sCuModel" placeholder="qwen3:8b"></div>
+      <div class="field"><label><span data-i18n="set.customKey">API key（選填）</span> <span class="sub" id="sCuState"></span></label><input type="password" id="sCuKey" data-i18n-placeholder="set.customKeyPh" placeholder="選填（留空 = 不變更）"><button type="button" class="btn" id="sCuTest" data-i18n="set.testConn">測試連線</button> <span class="sub" id="sCuMsg"></span></div>
+    </div>
     <div class="field"><label>OpenAI API key <span class="sub" id="sOaState"></span></label><input type="password" id="sOaKey" data-i18n-placeholder="set.oaPh" placeholder="sk-…（留空 = 不變更）"><button type="button" class="btn" id="sImportKey" data-i18n="set.importKey">從 FastTranslate 匯入 key</button> <span class="sub" id="sImportMsg"></span></div>
     <div class="field"><label>Anthropic API key <span class="sub" id="sAnState"></span></label><input type="password" id="sAnKey" data-i18n-placeholder="set.anPh" placeholder="sk-ant-…（留空 = 不變更）"></div>
     <div class="field"><label class="check"><input type="checkbox" id="sAuto"> <span data-i18n="set.autoRefine">下課後自動精修（較準，但 100 分鐘的課約需 2–3 分鐘）</span></label></div>

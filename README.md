@@ -45,6 +45,7 @@ The interface is in Traditional Chinese by default. You can switch it to English
   - Each English sentence is sent for translation as soon as it is confirmed, with the previous 2 sentences as context.
   - Network or API errors leave the sentence in a queue that retries with backoff, so no sentence is lost.
   - Untranslated sentences are filled in automatically when you open the lecture's detail page (`POST /api/sessions/:id/translate`).
+- **Custom (OpenAI-compatible).** Pick "自訂（OpenAI 相容）" to use any server that speaks `/v1/chat/completions`, such as Ollama or LM Studio (see [OpenAI-compatible API](#openai-compatible-api)).
 - **Without any key**, English captions still work, and the recording page tells you to configure translation in Settings.
 
 ### Recording page
@@ -116,7 +117,7 @@ flowchart LR
     WS["WebSocket /live<br/>lib/live-socket.js"]
     Live["LiveSession<br/>LocalAgreement-2"]
     Jobs["Translation queue<br/>translation-jobs / translate"]
-    ExtRoute["POST /api/ext/translate"]
+    ExtRoute["/v1/chat/completions, /v1/models<br/>(+ deprecated /api/ext/translate)"]
     Refine["Refine refine-queue<br/>whisper-cli + ffmpeg"]
   end
   Whisper["whisper-server<br/>PORT+1"]
@@ -125,15 +126,15 @@ flowchart LR
   Models[("models/<br/>ggml-large-v3-turbo, HY-MT1.5-1.8B / Hunyuan-MT-7B gguf")]
   Lectures[("~/Lectures/course/lecture/<br/>meta.json, transcript.json, audio.m4a, *.md")]
   Config[("~/.config/lecture-transcriber<br/>config.json (API key)")]
-  Cloud["OpenAI / Anthropic API<br/>(optional)"]
+  Cloud["OpenAI / Anthropic API<br/>or any OpenAI-compatible server<br/>(optional)"]
 
   UI -- "REST" --> Routes
   Mic -- "PCM every 100 ms" --> WS --> Live
   Live -- "/inference" --> Whisper
   Live --> Jobs
   Jobs -- "provider = local" --> Llama
-  Jobs -- "provider = openai / claude" --> Cloud
-  Ext -- "chrome-extension:// origin" --> ExtRoute --> LlamaExt
+  Jobs -- "provider = openai / claude / custom" --> Cloud
+  Ext -- "chrome-extension:// origin, curl, OpenAI clients" --> ExtRoute --> LlamaExt
   Whisper --- Models
   Llama --- Models
   LlamaExt --- Models
@@ -186,6 +187,30 @@ sequenceDiagram
   S-->>B: Chinese captions
   S->>S: write to ~/Lectures (transcript.json, audio)
 ```
+
+## OpenAI-compatible API
+The app serves a small OpenAI-compatible API on its own port (127.0.0.1 only), backed by the local HY-MT model on its own llama-server (PORT+3, started lazily).
+- `GET /v1/models` lists the local translation models whose files are in `models/`.
+- `POST /v1/chat/completions` translates the **last `user` message** into Traditional Chinese (Taiwan). System prompts and other messages are ignored, because HY-MT needs its own prompt.
+  - `model`: a name from `/v1/models`; unknown or empty means the default local model.
+  - `source_lang` (optional, e.g. `"ja"`): a language hint. `temperature` (optional, 0–2, default 0.7).
+  - `stream: true` returns SSE `chat.completion.chunk` events, one per sentence, ending with `data: [DONE]`.
+  - `warm: true` only loads the model and returns `{"ready": true, "model": …}`.
+  - Errors use the OpenAI shape `{"error": {"message", "type", "code"}}`.
+- Requests are accepted without an Origin (curl and other local tools), from `chrome-extension://` origins and from the app's own pages; other websites get 403. An `Authorization: Bearer …` header is accepted and ignored.
+- `POST /api/ext/translate` is deprecated and kept for older FastTranslate versions; it uses the same engine and gives the same result.
+
+```
+curl http://127.0.0.1:5317/v1/models
+curl http://127.0.0.1:5317/v1/chat/completions -H 'content-type: application/json' \
+  -d '{"model":"HY-MT1.5-1.8B-Q8_0.gguf","messages":[{"role":"user","content":"Hash tables are fast."}]}'
+```
+
+### Using Ollama or LM Studio for lecture translation
+In Settings choose "自訂（OpenAI 相容）" and fill in the base URL and model, then press "測試連線" (Test connection), which lists the server's models.
+- Ollama: base URL `http://localhost:11434/v1`, model e.g. `qwen3:8b` (from `ollama list`), no key.
+- LM Studio: start the local server, base URL `http://localhost:1234/v1`, model as shown in LM Studio, no key.
+- The key field is optional; it is stored like the other keys and only the last 4 characters are shown.
 
 ## Latency benchmark
 ```

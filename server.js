@@ -2,14 +2,16 @@
 // - 託管網頁（public/），HTTP API 見 lib/routes.js
 // - whisper.cpp 的 whisper-server（PORT+1，模型常駐 GPU）：lib/whisper-server.js
 // - WebSocket /live：接收瀏覽器 16kHz PCM，邊聽邊轉（LocalAgreement）：lib/live-socket.js、lib/live-session.js
+// - OpenAI 相容 API /v1/models、/v1/chat/completions（本地 HY-MT，PORT+3）：lib/openai-api.js
 // - 中文翻譯（與轉寫並行）：lib/translate.js、lib/translation-jobs.js；本地模型 llama-server（PORT+2）：lib/llama.js
 // - 檔案存於 ~/Lectures/<課程>/<日期 名稱>/：lib/session-store.js
 // log 標籤：[whisper] [llama] [live] [zh] [refine] [api]，後面接「課程/課堂」方便追查
 import http from "node:http";
+import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
-import { getConfig } from "./lib/config.js";
+import { getConfig, LOCAL_MODELS } from "./lib/config.js";
 import { createTranslator } from "./lib/translate.js";
 import { createLlama } from "./lib/llama.js";
 import { createSessionStore } from "./lib/session-store.js";
@@ -20,6 +22,7 @@ import { createRefineQueue } from "./lib/refine-queue.js";
 import { attachLiveSocket } from "./lib/live-socket.js";
 import { createRoutes } from "./lib/routes.js";
 import { createExtTranslate } from "./lib/ext-translate.js";
+import { createOpenAiApi } from "./lib/openai-api.js";
 import { killRunningChildren as stopRefineChildren } from "./lib/refine.js";
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -81,13 +84,21 @@ const extTranslate = createExtTranslate({
   port: PORT + 3,
   modelPath: (file) => path.resolve(DIR, "models", file),
 });
+// OpenAI 相容 API（GET /v1/models、POST /v1/chat/completions）：與 /api/ext/translate 共用同一個引擎
+const availableModels = () => LOCAL_MODELS.map((m) => m.file).filter((f) => process.env.TRANSLATE_MOCK || fs.existsSync(path.resolve(DIR, "models", f)));
+const openaiApi = createOpenAiApi({
+  engine: extTranslate.engine, availableModels,
+  defaultModel: () => (availableModels().includes(getConfig().localModel) ? getConfig().localModel : availableModels()[0] || getConfig().localModel),
+});
 const handleApi = createRoutes({
   store, live, translator, zhJobs, refineQueue, whisper,
   publicDir: path.join(DIR, "public"),
   closeLive: (id, s) => liveSocket.closeSession(id, s),
   onConfigSaved: () => { syncLocalModel(); translator.kick(); },
 });
-const server = http.createServer((req, res) => extTranslate.handle(req, res) || handleApi(req, res));
+// 【暫時停用】舊接口 POST /api/ext/translate：只留 OpenAI 相容的 /v1，確認新接口後再決定是否移除
+// const server = http.createServer((req, res) => extTranslate.handle(req, res) || openaiApi.handle(req, res) || handleApi(req, res));
+const server = http.createServer((req, res) => openaiApi.handle(req, res) || handleApi(req, res));
 liveSocket = attachLiveSocket(server, { store, live, createSession });
 
 // ---------- 結束：一併關掉 whisper-server / llama-server ----------
