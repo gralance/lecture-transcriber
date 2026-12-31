@@ -270,58 +270,81 @@ function checkSilence(buf) {
 function ovMsg(t) {
   $("#ovText").textContent = t;
 }
+const stopTracks = (s) => s?.getTracks().forEach((tr) => tr.stop());
+const tagged = (message, name) => Object.assign(new Error(message), { name });
+
+function ensureAudioContext() {
+  if (!ctx || ctx.state === "closed") {
+    ctx = new AudioContext({ sampleRate: 16000 });
+    node = null;
+  }
+}
+
+function onCapturedAudio(e) {
+  checkSilence(e.data);
+  sentSec += 0.1;
+  if (ws?.readyState === 1 && !queue.length) ws.send(e.data);
+  else if (queue.length < 6000) queue.push(e.data);
+}
+
+async function ensureCaptureNode(s) {
+  if (node) return;
+  try {
+    await ctx.audioWorklet.addModule("/capture-worklet.js");
+  } catch (e) {
+    stopTracks(s);
+    throw tagged(e.message, "Worklet");
+  }
+  node = new AudioWorkletNode(ctx, "capture");
+  node.port.onmessage = onCapturedAudio;
+}
+
+async function openMicRunning() {
+  ensureAudioContext();
+  const resumed = ctx.resume().catch(() => {});
+  const s = await openBuiltin();
+  await Promise.race([resumed, new Promise((r) => setTimeout(r, 1000))]);
+  if (ctx.state !== "running") {
+    stopTracks(s);
+    throw tagged("AudioContext 未啟動", "NeedGesture");
+  }
+  return s;
+}
+
+async function startRecording(s) {
+  attach(s);
+  recording = true;
+  $("#ov").classList.remove("show");
+  status(`🎙 ${micLabel}`);
+  setTimeout(() => {
+    if ($("#status").textContent.startsWith("🎙")) status("");
+  }, 4000);
+  try {
+    wakeLock = await navigator.wakeLock.request("screen");
+  } catch {}
+}
+
+const RETRYABLE = new Set(["NoBuiltin", "NotFoundError", "OverconstrainedError"]);
+
+function startFailed(e) {
+  stopTracks(stream);
+  $("#ov").classList.add("show");
+  $("#ovGo").disabled = false;
+  if (e.name === "NeedGesture") return ovMsg(t("live.pressAgain"));
+  if (RETRYABLE.has(e.name)) $("#ovGo").textContent = t("live.retry");
+  ovMsg(`⚠ ${MIC_ERR[e.name] || t("mic.cannotUse", { msg: e.message })}（${e.name || "Error"}）`);
+}
+
 async function start() {
   $("#ovGo").disabled = true;
   $("#ovGo").textContent = t("live.go");
   ovMsg(t("mic.openingP"));
   try {
-    if (!ctx || ctx.state === "closed") {
-      ctx = new AudioContext({ sampleRate: 16000 });
-      node = null;
-    }
-    const resumed = ctx.resume().catch(() => {});
-    const s = await openBuiltin();
-    await Promise.race([resumed, new Promise((r) => setTimeout(r, 1000))]);
-    if (ctx.state !== "running") {
-      s.getTracks().forEach((t) => t.stop());
-      throw Object.assign(new Error("AudioContext 未啟動"), { name: "NeedGesture" });
-    }
-    if (!node) {
-      try {
-        await ctx.audioWorklet.addModule("/capture-worklet.js");
-      } catch (e) {
-        s.getTracks().forEach((t) => t.stop());
-        throw Object.assign(new Error(e.message), { name: "Worklet" });
-      }
-      node = new AudioWorkletNode(ctx, "capture");
-      node.port.onmessage = (e) => {
-        checkSilence(e.data);
-        sentSec += 0.1;
-        if (ws?.readyState === 1 && !queue.length) ws.send(e.data);
-        else if (queue.length < 6000) queue.push(e.data);
-      };
-    }
-    attach(s);
-    recording = true;
-    $("#ov").classList.remove("show");
-    status(`🎙 ${micLabel}`);
-    setTimeout(() => {
-      if ($("#status").textContent.startsWith("🎙")) status("");
-    }, 4000);
-    try {
-      wakeLock = await navigator.wakeLock.request("screen");
-    } catch {}
+    const s = await openMicRunning();
+    await ensureCaptureNode(s);
+    await startRecording(s);
   } catch (e) {
-    stream?.getTracks().forEach((t) => t.stop());
-    $("#ov").classList.add("show");
-    $("#ovGo").disabled = false;
-    if (e.name === "NeedGesture") {
-      ovMsg(t("live.pressAgain"));
-      return;
-    }
-    if (e.name === "NoBuiltin" || e.name === "NotFoundError" || e.name === "OverconstrainedError")
-      $("#ovGo").textContent = t("live.retry");
-    ovMsg(`⚠ ${MIC_ERR[e.name] || t("mic.cannotUse", { msg: e.message })}（${e.name || "Error"}）`);
+    startFailed(e);
   }
 }
 document.addEventListener("visibilitychange", async () => {
