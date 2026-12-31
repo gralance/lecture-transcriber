@@ -81,16 +81,8 @@ async function timeGet(base, url) {
   return { ms: ms(t0), kb: Math.round(body.length / 1024) };
 }
 let profile = "";
-async function openChrome() {
-  const child = spawn(CHROME, [
-    "--headless=new",
-    `--user-data-dir=${profile}`,
-    "--remote-debugging-port=0",
-    "--no-first-run",
-    "--no-default-browser-check",
-    "about:blank",
-  ]);
-  const wsUrl = await new Promise((res, rej) => {
+function waitDevToolsUrl(child) {
+  return new Promise((res, rej) => {
     let log = "";
     child.stderr.on("data", (d) => {
       log += d;
@@ -99,6 +91,9 @@ async function openChrome() {
     });
     setTimeout(() => rej(new Error("Chrome 沒有啟動")), 30000);
   });
+}
+
+async function connectCdp(wsUrl) {
   const targets = await (await fetch(`http://127.0.0.1:${new URL(wsUrl).port}/json/list`)).json();
   const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
   await new Promise((r) => ws.addEventListener("open", r, { once: true }));
@@ -115,38 +110,80 @@ async function openChrome() {
       pending.set(id, (m) => (m.error ? rej(new Error(`${method}: ${m.error.message}`)) : res(m.result)));
       ws.send(JSON.stringify({ id, method, params }));
     });
-  const evaluate = async (expression) =>
-    (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result.value;
-  async function open(url, settleMs = 1500) {
-    await send("Page.navigate", { url });
-    for (let t = 0; t < 600 && (await evaluate("document.readyState").catch(() => "")) !== "complete"; t++)
-      await sleep(100);
-    await sleep(settleMs);
+  return { ws, send };
+}
+
+const evaluate = async (cdp, expression) =>
+  (await cdp.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result.value;
+
+async function openUrl(cdp, url, settleMs = 1500) {
+  await cdp.send("Page.navigate", { url });
+  for (let t = 0; t < 600 && (await evaluate(cdp, "document.readyState").catch(() => "")) !== "complete"; t++)
+    await sleep(100);
+  await sleep(settleMs);
+}
+
+async function waitForOut(cdp, timeoutMs = 300000) {
+  for (const end = Date.now() + timeoutMs; Date.now() < end; await sleep(200)) {
+    const text = await evaluate(cdp, "document.getElementById('out')?.textContent || ''");
+    if (text.startsWith("{")) return JSON.parse(text);
   }
-  async function waitForOut(timeoutMs = 300000) {
-    for (const end = Date.now() + timeoutMs; Date.now() < end; await sleep(200)) {
-      const text = await evaluate("document.getElementById('out')?.textContent || ''");
-      if (text.startsWith("{")) return JSON.parse(text);
-    }
-    throw new Error("測試頁逾時");
-  }
-  async function screenshot(file, width, height) {
-    await send("Emulation.setDeviceMetricsOverride", {
-      width,
-      height,
-      deviceScaleFactor: 1,
-      mobile: width < 900,
-    });
-    const { data } = await send("Page.captureScreenshot", { format: "png" });
-    fs.writeFileSync(file, Buffer.from(data, "base64"));
-  }
+  throw new Error("測試頁逾時");
+}
+
+const deviceMetrics = (width, height) => ({ width, height, deviceScaleFactor: 1, mobile: width < 900 });
+
+async function screenshot(cdp, file, width, height) {
+  await cdp.send("Emulation.setDeviceMetricsOverride", deviceMetrics(width, height));
+  const { data } = await cdp.send("Page.captureScreenshot", { format: "png" });
+  fs.writeFileSync(file, Buffer.from(data, "base64"));
+}
+
+async function openChrome() {
+  const child = spawn(CHROME, [
+    "--headless=new",
+    `--user-data-dir=${profile}`,
+    "--remote-debugging-port=0",
+    "--no-first-run",
+    "--no-default-browser-check",
+    "about:blank",
+  ]);
+  const cdp = await connectCdp(await waitDevToolsUrl(child));
   const close = async () => {
-    ws.close();
+    cdp.ws.close();
     const exited = new Promise((r) => child.on("exit", r));
     child.kill("SIGTERM");
     await exited;
   };
-  return { send, open, waitForOut, screenshot, close };
+  return {
+    send: cdp.send,
+    open: (url, settleMs) => openUrl(cdp, url, settleMs),
+    waitForOut: (timeoutMs) => waitForOut(cdp, timeoutMs),
+    screenshot: (file, width, height) => screenshot(cdp, file, width, height),
+    close,
+  };
+}
+
+const SHOT_SIZES = [
+  [1440, 900],
+  [820, 1180],
+  [390, 844],
+];
+const SHOT_PAGES = [
+  ["personal", "/"],
+  ["web", "/web/index.html"],
+];
+
+async function takeScreenshots(browser, base) {
+  fs.mkdirSync(SHOTS, { recursive: true });
+  for (const [w, h] of SHOT_SIZES)
+    for (const [name, page] of SHOT_PAGES) {
+      const file = path.join(SHOTS, `${name}-${w}.png`);
+      await browser.send("Emulation.setDeviceMetricsOverride", deviceMetrics(w, h));
+      await browser.open(base + page);
+      await browser.screenshot(file, w, h);
+      console.log(`${LOG} 截圖 ${file}`);
+    }
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -191,30 +228,7 @@ try {
     console.log(`${LOG} 表格（Chrome）`, await browser.waitForOut());
     await browser.open(`${base}/tools/bench/seed-web.html?n=${N}`, 0);
     console.log(`${LOG} Web 版 IndexedDB`, await browser.waitForOut());
-    if (SHOTS) {
-      fs.mkdirSync(SHOTS, { recursive: true });
-      for (const [w, h] of [
-        [1440, 900],
-        [820, 1180],
-        [390, 844],
-      ]) {
-        for (const [name, page] of [
-          ["personal", "/"],
-          ["web", "/web/index.html"],
-        ]) {
-          const file = path.join(SHOTS, `${name}-${w}.png`);
-          await browser.send("Emulation.setDeviceMetricsOverride", {
-            width: w,
-            height: h,
-            deviceScaleFactor: 1,
-            mobile: w < 900,
-          });
-          await browser.open(base + page);
-          await browser.screenshot(file, w, h);
-          console.log(`${LOG} 截圖 ${file}`);
-        }
-      }
-    }
+    if (SHOTS) await takeScreenshots(browser, base);
   } finally {
     await browser.close();
   }
