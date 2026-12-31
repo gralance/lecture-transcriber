@@ -1,5 +1,3 @@
-// lib/ 與 web/js/ 各有一份相同的純邏輯模組（web 版是靜態網站，不能從上層資料夾 import）。
-// 改其中一份時一定要同步另一份：這個測試確保兩份完全相同。
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -13,7 +11,6 @@ for (const name of SHARED) {
   });
 }
 
-// 三份相同的表格排序模組、兩份相同的虛擬捲動表格
 const COPIES = [
   ["lib/table-sort.js", "public/table-sort.js", "web/js/table-sort.js"],
   ["public/virtual-table.js", "web/js/virtual-table.js"],

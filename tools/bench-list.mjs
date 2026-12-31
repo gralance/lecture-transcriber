@@ -1,7 +1,3 @@
-// 首頁課堂清單效能測試：產生 1 萬堂以上的假課堂（只在暫存資料夾 / 暫存 Chrome profile，絕不碰 ~/Lectures）
-//   node tools/bench-list.mjs [筆數=10000] [截圖資料夾]
-// 量測：/api/sessions 回應時間（冷 / 熱快取 / 分頁）、伺服器端排序、Web 版 IndexedDB 列表、表格初次繪製與排序（headless Chrome）
-// 有給截圖資料夾時，另外以 1440 / 820 / 390 px 寬截兩個版本的首頁。
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import os from "node:os";
@@ -41,7 +37,6 @@ function startServer(root) {
     refineQueue: { progressOf: () => null, isRunning: () => false },
     publicDir: path.join(REPO, "public"), closeLive: async () => {}, onConfigSaved: () => {},
   });
-  // /web/ 與 /tools/bench/ 給 Chrome 測試頁用；其餘交給個人版的路由
   const server = http.createServer((req, res) => {
     const p = decodeURIComponent(new URL(req.url, "http://x").pathname);
     if (p.startsWith("/web/") || p.startsWith("/tools/bench/")) {
@@ -61,7 +56,6 @@ async function timeGet(base, url) {
   return { ms: ms(t0), kb: Math.round(body.length / 1024) };
 }
 let profile = "";
-/** 用 Chrome DevTools Protocol 操作 headless Chrome（暫存 profile，不碰使用者正在用的 Chrome） */
 async function openChrome() {
   const child = spawn(CHROME, ["--headless=new", `--user-data-dir=${profile}`, "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check", "about:blank"]);
   const wsUrl = await new Promise((res, rej) => {
@@ -86,7 +80,6 @@ async function openChrome() {
     for (let t = 0; t < 600 && (await evaluate("document.readyState").catch(() => "")) !== "complete"; t++) await sleep(100);
     await sleep(settleMs);
   }
-  /** 等測試頁把結果 JSON 寫進 #out */
   async function waitForOut(timeoutMs = 300000) {
     for (const end = Date.now() + timeoutMs; Date.now() < end; await sleep(200)) {
       const text = await evaluate("document.getElementById('out')?.textContent || ''");

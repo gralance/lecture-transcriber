@@ -1,5 +1,3 @@
-// OpenAI Realtime 轉寫連線（WebSocket，短期 client secret 放在 subprotocol）
-// 斷線會自動重新取得 secret 並重連；斷線期間音訊先排隊，已顯示的逐字稿不會消失。
 import { createTranscriptionSecret } from './openai.js';
 import { Vad } from './vad.js';
 import { t } from './i18n.js';
@@ -8,16 +6,15 @@ const URL_ = 'wss://api.openai.com/v1/realtime?intent=transcription';
 const b64 = (buf) => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
 
 export class Transcriber {
-  /** cb: onPartial(text), onFinal({text, start, end}), onIdle(), onStatus(text, warn), onFatal(err) */
   constructor(cb) {
     this.cb = cb; this.ws = null; this.queue = []; this.stopped = false; this.retry = 0;
     this.vad = new Vad();
-    this.sec = 0;            // 送出的音訊總秒數（時間軸，由 app 設定起點）
-    this.turnStart = null;   // 目前這段（尚未 commit）的開始時間
+    this.sec = 0;
+    this.turnStart = null;
     this.turnMs = 0;
-    this.fifo = [];          // 已 commit、等 server 確認的段落 {start, end, sent}
-    this.items = new Map();  // item_id -> {text, done, start, end, seen}
-    this.order = [];         // item_id，依 commit 順序
+    this.fifo = [];
+    this.items = new Map();
+    this.order = [];
   }
   setBase(sec) { this.sec = sec; }
   async connect() {
@@ -56,10 +53,8 @@ export class Transcriber {
   }
   send(m) {
     if (this.ws?.readyState === 1 && !this.queue.length) this.sendRaw(m);
-    // 斷線太久時只丟音訊（約 5 分鐘上限）；commit / clear 一定保留，否則之後每段的時間都會錯位
     else if (this.queue.length < 6000 || m.type !== 'input_audio_buffer.append') this.queue.push(m);
   }
-  /** 收到一包 24k PCM16 */
   audio(pcm, rms) {
     const ms = (pcm.byteLength / 2 / 24000) * 1000;
     if (this.turnStart == null) { this.turnStart = this.sec; this.turnMs = 0; }
@@ -83,7 +78,6 @@ export class Transcriber {
     return it;
   }
   openItems() { return [...this.items.values()].filter((x) => !x.emitted); }
-  /** 已 commit 的段落依 commit 順序，其餘（還沒收到 committed 事件）接在後面 */
   itemIdsInOrder() { return [...this.order, ...[...this.items.keys()].filter((k) => !this.order.includes(k))]; }
   partialText() {
     return this.itemIdsInOrder().map((k) => this.items.get(k)).filter((x) => x && !x.emitted).map((x) => x.text).join(' ').trim();
@@ -106,12 +100,11 @@ export class Transcriber {
       }
       case 'error': {
         const msg = e.error?.message || 'unknown error';
-        if (/buffer too small|buffer.*empty/i.test(msg)) { this.fifo.shift(); break; } // commit 太短，忽略
+        if (/buffer too small|buffer.*empty/i.test(msg)) { this.fifo.shift(); break; }
         this.cb.onStatus?.('⚠ ' + msg, true); break;
       }
     }
   }
-  /** 依 commit 順序輸出已完成的段落（completed 可能亂序到達） */
   drain() {
     while (this.order.length) {
       const it = this.items.get(this.order[0]);
@@ -121,7 +114,6 @@ export class Transcriber {
     }
     this.cb.onPartial?.(this.partialText());
   }
-  /** 斷線時：已有部分文字但沒等到完成的段落，直接當成最終文字保留 */
   salvage() {
     const fallback = this.sec;
     this.fifo = this.fifo.filter((f) => !f.sent);
@@ -131,11 +123,9 @@ export class Transcriber {
       if (it.text.trim()) this.cb.onFinal?.({ text: it.text.trim(), start: it.start ?? Math.max(0, fallback - 5), end: it.end ?? fallback });
     }
     this.items.clear(); this.order = [];
-    // 未 commit 的音訊在 server 端已遺失；重新開始一段
     this.turnStart = null; this.vad.reset();
     this.cb.onPartial?.('');
   }
-  /** 結束：commit 最後一段，最多等 4 秒讓結果回來 */
   async stop() {
     this.commit();
     const t0 = Date.now();

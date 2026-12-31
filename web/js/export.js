@@ -1,4 +1,3 @@
-// 匯出（純邏輯；改寫自 lib/export.js，資料來自 IndexedDB 而非檔案）
 const pad = (n, w = 2) => String(n).padStart(w, '0');
 function ts(sec, sep) {
   const ms = Math.round(sec * 1000);
@@ -11,12 +10,6 @@ const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;
 export const MISSING_ZH = '（未翻譯）';
 const LANG_LABEL = { en: '英文', zh: '中文', both: '中英對照' };
 
-/**
- * exportSession(session, format, opts) -> {filename, mime, data, missingZh}
- *   session: {title, course, createdAt, lines:[{en, zh, start, end, star}]}
- *   format: 'txt'|'md'|'srt'|'vtt'|'pdf'（列印用 HTML）
- *   opts: { lang:'en'|'zh'|'both'（預設 en）, timestamps（預設 true）, starredOnly（預設 false） }
- */
 export function exportSession(session, format = 'txt', opts = {}) {
   const lang = opts.lang || 'en';
   if (!LANG_LABEL[lang]) throw new Error('unknown lang ' + lang);
@@ -26,7 +19,6 @@ export function exportSession(session, format = 'txt', opts = {}) {
   const title = session.title || 'lecture';
   const base = safe(`${session.course ? session.course + ' - ' : ''}${title}`);
   const zh = (l) => l.zh || MISSING_ZH;
-  // 原文是中文的句子（自動多語言，lang:'zh'）：各種語言選項都只輸出原文一次
   const text = (l) => (l.lang === 'zh' ? [l.en] : lang === 'en' ? [l.en] : lang === 'zh' ? [zh(l)] : [l.en, zh(l)]);
   const date = session.createdAt ? new Date(session.createdAt).toLocaleDateString('sv-SE') : '';
   const sub = [session.course, date, opts.starredOnly ? '只含重點句' : ''].filter(Boolean).join(' · ');

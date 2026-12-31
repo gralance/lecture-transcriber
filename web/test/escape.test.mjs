@@ -1,4 +1,3 @@
-// XSS：所有把資料放進 innerHTML 的 escape 函式都要處理 & < > " '
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { esc as webEsc } from '../js/common.js';

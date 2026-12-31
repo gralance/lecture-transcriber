@@ -1,8 +1,3 @@
-// 手動比對：同一批句子分別送到舊介面 POST /api/ext/translate 與新介面 POST /v1/chat/completions，
-// temperature 固定 0，輸出兩邊譯文是否完全一致與各自延遲。
-// ⚠ 會載入本地模型、佔用 GPU：只對測試用的 App 執行（PORT 預設 5401，拒絕 5317–5320 的使用者 App）。
-//   PORT=5401 node server.js &          # 先另外啟動一個測試用 App
-//   node tools/compare-ext-api.mjs [--port 5401] [--model HY-MT1.5-1.8B-Q8_0.gguf]
 const args = Object.fromEntries(process.argv.slice(2).join(" ").split("--").filter(Boolean).map((s) => s.trim().split(/\s+/)));
 const PORT = +(args.port || process.env.PORT || 5401);
 const MODEL = args.model || "HY-MT1.5-1.8B-Q8_0.gguf";

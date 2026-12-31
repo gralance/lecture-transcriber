@@ -1,4 +1,3 @@
-// session.html 的頁面程式（從 HTML 移出，讓 CSP 可以禁止 inline script）
 import { $, esc, api, hms, dateStr, md, syncUiLang } from "/common.js";
 import { t, applyI18n, serverMsg } from "/i18n.js";
 applyI18n(); syncUiLang();
@@ -36,7 +35,6 @@ $("#list").addEventListener("click", async (e) => {
   if (!S.hasAudio) return;
   $("#audio").currentTime = +ln.dataset.s; $("#audio").play();
 });
-// 播放時高亮目前那句
 $("#audio").addEventListener("timeupdate", () => {
   const t = $("#audio").currentTime;
   let k = -1; for (const l of S.lines) { if (l.start <= t + 0.05) k = l.i; else break; }
@@ -56,10 +54,8 @@ $("#title").onclick = async () => {
   await api(`/api/sessions/${id}`, { method: "PATCH", body: { title: name } }); S.title = name; $("#title").textContent = name; document.title = name + " · " + t("app.name");
 };
 
-// ---------- 匯出 ----------
 $("#bExp").onclick = () => openExport(id);
 
-// ---------- 精修 ----------
 const busy = () => S.status === "queued" || S.status === "refining";
 $("#bRefine").onclick = async () => {
   if (!confirm(t("session.refineConfirm"))) return;
@@ -81,7 +77,6 @@ async function poll() {
   showRefine(); translatePending();
 }
 
-// ---------- 沒有中文的句子（錄音時沒翻完 / 精修後內容有變）：請伺服器翻譯 ----------
 let zhTimer = null;
 async function translatePending() {
   if (busy() || zhTimer) return;
@@ -116,7 +111,6 @@ async function translatePending() {
   if (S.hasAudio) $("#audio").src = `/api/sessions/${id}/audio`; else $("#player").innerHTML = `<span class="status">${t("session.noAudio")}</span>`;
   showRefine();
   if (busy()) poll(); else translatePending();
-  // 從搜尋結果進來：跳到該句並高亮
   if (qs.has("i") || qs.has("t")) {
     const t = +qs.get("t") || 0;
     const l = (qs.has("i") && S.lines.find((x) => x.i === +qs.get("i") && Math.abs(x.start - t) < 1)) || S.lines.reduce((a, x) => (x.start <= t + 0.05 ? x : a), S.lines[0]);

@@ -1,4 +1,3 @@
-// index.html 的頁面程式（從 HTML 移出，讓 CSP 可以禁止 inline script）
 import { $, esc, hms, dateStr, STATUS, statusText, getKey, setKey, maskKey, isIOS } from './common.js';
 import { t, applyI18n, getLang, setLang, fmtNum } from './i18n.js';
 applyI18n();
@@ -10,13 +9,12 @@ import { createTagPicker, tagsByRecentUse } from './tag-picker.js';
 
 const LOG = '[home]';
 const RECORDING_STALE_MS = 120000;
-let all = [], course = ''; // course = '' → 全部課程
+let all = [], course = '';
 const show = (m) => $(m).classList.add('show');
 const hide = (m) => $(m).classList.remove('show');
 document.querySelectorAll('[data-close]').forEach((b) => (b.onclick = () => b.closest('.mask').classList.remove('show')));
 document.querySelectorAll('.mask').forEach((m) => (m.onclick = (e) => { if (e.target === m) m.classList.remove('show'); }));
 
-// ---------- 課堂表格（可排序、虛擬捲動） ----------
 const statusLabel = (s) => statusText(s.status);
 const courseChip = (s) => (s.course ? `<span class="chip sm">${esc(s.course)}</span>` : '<span class="muted">—</span>');
 const table = createVirtualTable($('#table'), {
@@ -44,7 +42,6 @@ async function load() {
   $('#nAll').textContent = all.length;
   render();
 }
-/** 錄音中的頁面被關掉（例如 iOS 切到別的 App 後被回收）→ 標為已中斷 */
 async function markStaleRecordingsInterrupted() {
   for (const s of all) {
     if (s.status !== 'recording' || Date.now() - new Date(s.updatedAt || s.createdAt) <= RECORDING_STALE_MS) continue;
@@ -70,7 +67,6 @@ function render() {
   table.setRows(rows);
 }
 
-// ---------- 逐字稿全文搜尋（結果另外列在表格上方） ----------
 let searchSeq = 0;
 async function searchTranscripts() {
   const q = $('#q').value.trim(), my = ++searchSeq;
@@ -93,7 +89,6 @@ $('#q').oninput = () => {
 $('#tagFilter').onclick = (e) => { const c = e.target.closest('[data-course]'); if (c) { course = c.dataset.course; render(); } };
 $('#hits').onclick = (e) => { const h = e.target.closest('.hit'); if (h) location.href = h.dataset.href; };
 
-// ---------- 列上的動作 ----------
 $('#table').addEventListener('click', async (e) => {
   const row = e.target.closest('.vt-row[data-id]'); if (!row) return;
   const id = row.dataset.id, act = e.target.closest('[data-act]')?.dataset.act;
@@ -106,7 +101,6 @@ $('#table').addEventListener('click', async (e) => {
   location.href = (s.status === 'recording' ? 'live.html?id=' : 'session.html?id=') + id;
 });
 
-// ---------- 變更課程標籤 ----------
 let tagDialog = null;
 function openTagDialog(s) {
   $('#tagTitle').textContent = s.title;
@@ -120,7 +114,6 @@ async function saveTag(tag) {
 $('#fTag').onsubmit = (e) => { e.preventDefault(); saveTag(tagDialog.picker.value); };
 $('#bNoTag').onclick = () => saveTag('');
 
-// ---------- 新錄音 ----------
 let newCoursePicker = null;
 $('#btnRec').onclick = async () => {
   if (!getKey()) { show('#mSet'); $('#setMsg').textContent = t('web.setKeyFirst'); return; }
@@ -129,7 +122,6 @@ $('#btnRec').onclick = async () => {
   const d = new Date();
   f.ttl.value = t('new.defaultTitle', { date: `${d.getMonth() + 1}/${d.getDate()}` });
   if (!isIOS() && navigator.mediaDevices?.enumerateDevices) {
-    // 桌機：可選麥克風（預設 = 系統預設）；iOS 一律用預設麥克風
     const devs = (await navigator.mediaDevices.enumerateDevices()).filter((x) => x.kind === 'audioinput' && x.deviceId && x.deviceId !== 'default' && x.deviceId !== 'communications');
     const sel = f.mic, saved = localStorage.micId || '';
     sel.innerHTML = `<option value="">${t('mic.systemDefault')}</option>` + devs.map((x, k) => `<option value="${esc(x.deviceId)}">${esc(x.label || t('mic.numbered', { n: k + 1 }))}</option>`).join('');
@@ -148,7 +140,6 @@ $('#fNew').onsubmit = async (e) => {
   location.href = 'live.html?id=' + s.id;
 };
 
-// ---------- 設定 ----------
 $('#btnSet').onclick = () => { $('#keyMask').textContent = maskKey(getKey()); $('#setMsg').textContent = ''; $('#fSet').key.value = ''; $('#fSet').liveZh.checked = localStorage.liveZh !== '0'; $('#fSet').noise.checked = localStorage.noiseSuppression === '1'; $('#fSet').lang.value = localStorage.lang === 'auto' ? 'auto' : 'en'; $('#fSet').uiLang.value = getLang(); show('#mSet'); };
 $('#fSet').onsubmit = (e) => {
   e.preventDefault();

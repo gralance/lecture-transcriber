@@ -1,16 +1,14 @@
-// live.html 的頁面程式（從 HTML 移出，讓 CSP 可以禁止 inline script）
 import { $, esc, api, hms, findBuiltinMic, syncUiLang } from "/common.js";
 import { t, applyI18n, serverMsg } from "/i18n.js";
 applyI18n(); syncUiLang();
 const P = new URLSearchParams(location.search), id = P.get("id");
-let meta, ws, ctx, stream, node, zhOn = true, wakeLock = null; // zhOn：伺服器有設定翻譯 key
+let meta, ws, ctx, stream, node, zhOn = true, wakeLock = null;
 let lines = [], queue = [], recording = false, stopping = false, sentSec = 0, baseSec = 0, startedAt = 0;
 let showZh = localStorage.showZh !== "0", fs = +localStorage.fs || 17, follow = true;
 
 const NOKEY = t("live.noKey");
 const status = (t, warn) => { if (!t && !zhOn) { t = NOKEY; warn = true; } $("#status").textContent = t || ""; $("#status").classList.toggle("warn", !!warn); };
 
-// ---------- 畫面 ----------
 function lineEl(l) {
   const d = document.createElement("div");
   d.className = "ln" + (l.star ? " star" : ""); d.dataset.i = l.i;
@@ -24,13 +22,11 @@ function addLine(l) {
   old ? old.replaceWith(el) : $("#list").insertBefore(el, $("#partial"));
   scroll();
 }
-// 串流中的部分譯文（最終版到達前先顯示）
 function setZhPartial(i, text, provisional = false) {
   if (lines[i]?.zh) return;
   const el = document.querySelector(`.ln[data-i="${i}"] .zh`);
   if (el) { el.textContent = text; el.classList.toggle("wait", provisional); scroll(); }
 }
-// 伺服器翻好的中文（與轉寫並行，約 1 秒）
 function setZh(i, text, ms) {
   if (lines[i]) lines[i].zh = text;
   const el = document.querySelector(`.ln[data-i="${i}"] .zh`);
@@ -61,9 +57,7 @@ $("#bStar").onclick = () => { const l = lines.findLast((x) => x); if (l) star(l.
 $("#list").addEventListener("click", (e) => { const b = e.target.closest(".sbtn"); if (b) star(+b.closest(".ln").dataset.i); });
 document.addEventListener("keydown", (e) => { if (e.key === "s" && !e.metaKey && !e.ctrlKey && e.target.tagName !== "INPUT") $("#bStar").click(); });
 
-// ---------- 翻譯引擎下拉選單（切換後下一句立即生效） ----------
 function fillProv(c) {
-  // 本地模型各佔一個選項，值為 "local:<gguf 檔名>"
   const locals = (c.localModels || [{ file: c.localModel, label: "Hunyuan-MT-7B" + t("live.localTag") }]).map((m) => ["local:" + m.file, m.label, m.available !== false]);
   const opts = [["openai", "GPT-6 Luna（OpenAI）", c.hasOpenaiKey], ...locals, ["claude", "Claude Haiku 5.5", c.hasAnthropicKey], ["custom", t("live.customOpt", { model: c.customModel || "?" }), c.customReady]];
   const cur = c.provider === "local" ? "local:" + c.localModel : c.provider;
@@ -75,19 +69,18 @@ $("#selProv").onchange = async () => {
   if (c) { zhOn = c.hasKey; status(c.provider === "local" ? t("live.localStarting") : ""); if (c.provider === "local") setTimeout(() => status(""), 6000); }
 };
 
-// ---------- WebSocket（斷線自動重連，期間音訊先排隊） ----------
 function send(m) { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); }
 function connect() {
   ws = new WebSocket(`ws://${location.host}/live?id=${id}`);
   ws.binaryType = "arraybuffer";
   ws.onopen = () => {
     status(""); while (queue.length && ws.readyState === 1) ws.send(queue.shift());
-    if (stopping && !stopped) send({ type: "stop" }); // 按「結束」時剛好斷線：重連後補送，否則會一直停在「收尾中…」
+    if (stopping && !stopped) send({ type: "stop" });
   };
   ws.onmessage = (ev) => {
     const m = JSON.parse(ev.data);
     if (m.type === "partial") { $("#pen").textContent = m.text; if (!m.text) $("#pzh").textContent = ""; scroll(); }
-    else if (m.type === "zh-live") { $("#pzh").textContent = m.text; scroll(); } // 暫定譯文（句子結束後由正式譯文取代）
+    else if (m.type === "zh-live") { $("#pzh").textContent = m.text; scroll(); }
     else if (m.type === "final") { const prov = $("#pzh").textContent; $("#pen").textContent = ""; $("#pzh").textContent = ""; addLine(m.line); if (prov && !m.line.zh) setZhPartial(m.line.i, prov, true); }
     else if (m.type === "zh-partial") setZhPartial(m.i, m.text);
     else if (m.type === "zh") setZh(m.i, m.text, m.ms);
@@ -98,7 +91,6 @@ function connect() {
   ws.onclose = () => { if (!stopped) { status(t("live.reconnecting"), true); setTimeout(connect, 1000); } };
 }
 
-// ---------- 錄音（只用 MacBook 內建麥克風） ----------
 let src = null, micLabel = "", silent = { n: 0, peak: 0, done: false }, reacquiring = false;
 const MIC_ERR = {
   NoBuiltin: t("mic.noBuiltin"),
@@ -110,11 +102,9 @@ const MIC_ERR = {
   OverconstrainedError: t("mic.noBuiltinShort"),
   Worklet: t("mic.worklet"),
 };
-// 取得內建麥克風（藍牙/系統預設一律不用）；藍牙切換時 macOS 可能要好幾秒，不設逾時
 async function openBuiltin() {
   const m = await findBuiltinMic();
   if (!m) throw Object.assign(new Error("no built-in mic"), { name: "NoBuiltin" });
-  // 瀏覽器降噪預設關閉（會吃掉子音、讓 Whisper 較不準）；設定裡可開
   const { noiseSuppression = false } = await api("/api/config").catch(() => ({}));
   const s = await navigator.mediaDevices.getUserMedia({ audio: {
     deviceId: { exact: m.deviceId }, echoCancellation: false, noiseSuppression, autoGainControl: true, channelCount: 1 } });
@@ -127,7 +117,6 @@ function attach(s) {
   silent = { n: 0, peak: 0, done: false };
   s.getAudioTracks()[0].addEventListener("ended", () => { if (recording && !stopping) reacquire(t("mic.interrupted")); });
 }
-// 錄音中麥克風中斷：重新開啟內建麥克風，沿用同一個 session / WebSocket
 async function reacquire(why) {
   if (reacquiring) return; reacquiring = true;
   stream?.getTracks().forEach((t) => t.stop());
@@ -138,7 +127,6 @@ async function reacquire(why) {
   }
   reacquiring = false;
 }
-// 前 3 秒全是數位靜音（RMS≈0）→ 提示
 function checkSilence(buf) {
   if (silent.done) return;
   const a = new Int16Array(buf); for (let i = 0; i < a.length; i++) { const v = Math.abs(a[i]); if (v > silent.peak) silent.peak = v; }
@@ -155,7 +143,6 @@ async function start() {
   $("#ovGo").disabled = true; $("#ovGo").textContent = t("live.go");
   ovMsg(t("mic.openingP"));
   try {
-    // 在點選當下建立並 resume AudioContext（瀏覽器要求使用者手勢）
     if (!ctx || ctx.state === "closed") { ctx = new AudioContext({ sampleRate: 16000 }); node = null; }
     const resumed = ctx.resume().catch(() => {});
     const s = await openBuiltin();
@@ -169,7 +156,7 @@ async function start() {
         checkSilence(e.data);
         sentSec += 0.1;
         if (ws?.readyState === 1 && !queue.length) ws.send(e.data);
-        else if (queue.length < 6000) queue.push(e.data); // 最多暫存 10 分鐘
+        else if (queue.length < 6000) queue.push(e.data);
       };
     }
     attach(s);
@@ -196,18 +183,15 @@ $("#bStop").onclick = async () => {
   stream?.getTracks().forEach((t) => t.stop()); await ctx?.close().catch(() => {});
   wakeLock?.release().catch(() => {});
   $("#timer").style.display = "none";
-  // 等排隊的音訊送完
   for (let k = 0; k < 50 && queue.length; k++) await new Promise((r) => setTimeout(r, 100));
   send({ type: "stop" });
 };
 async function onStopped() {
   stopped = true;
-  // 最後幾句的翻譯由伺服器在背景完成，詳情頁會自動補上，不用等
   location.href = "/session.html?id=" + id;
 }
 window.addEventListener("beforeunload", (e) => { if (recording) { e.preventDefault(); e.returnValue = ""; } });
 
-// ---------- 啟動 ----------
 (async () => {
   applyView();
   try { meta = await api(`/api/sessions/${id}`); } catch { $("#ovTitle").textContent = t("session.notFound"); $("#ovGo").hidden = true; $("#ov").classList.add("show"); return; }

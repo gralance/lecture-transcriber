@@ -1,4 +1,3 @@
-// 介面語言：兩個字串表的 key 完全一致，HTML 的 data-i18n* 與 JS 的 t("…") 用到的 key 都存在
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

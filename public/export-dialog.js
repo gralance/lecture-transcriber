@@ -1,4 +1,3 @@
-// 匯出對話方塊（詳情頁與首頁共用）。第一次預設：只有英文；之後記住上次選擇。
 import { t } from "./i18n.js";
 const KEY = "exportPrefs";
 const DEF = { lang: "en", format: "txt", ts: true, starred: false };

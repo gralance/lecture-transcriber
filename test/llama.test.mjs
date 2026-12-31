@@ -30,7 +30,7 @@ test("llama-server 卡住不就緒：逾時後 ensure() 失敗並關掉子行程
   process.env.LLAMA_SERVER = bin;
   const log = console.log, err = console.error; console.log = console.error = () => {};
   try {
-    const llama = createLlama({ port: 9, model, startupTimeoutMs: 400 }); // port 9 沒有服務 → /health 永遠失敗
+    const llama = createLlama({ port: 9, model, startupTimeoutMs: 400 });
     await assert.rejects(llama.ensure(), /逾時/);
     assert.equal(llama.running, false);
   } finally {

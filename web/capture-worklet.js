@@ -1,4 +1,3 @@
-// AudioWorklet：麥克風 → 24 kHz 單聲道 Int16（OpenAI Realtime 需要 audio/pcm 24k），每 50 ms 送一包，附上 RMS 給 VAD 用
 class Capture extends AudioWorkletProcessor {
   constructor() { super(); this.ratio = sampleRate / 24000; this.pos = 0; this.out = new Int16Array(1200); this.n = 0; this.sq = 0; }
   process(inputs) {

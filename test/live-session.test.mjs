@@ -17,7 +17,6 @@ test("LocalAgreement：兩輪的共同字首", () => {
 test("dropConfirmed：用最後兩個詞對齊，去掉已確認的部分", () => {
   const confirmed = W("today we talk");
   assert.deepEqual(dropConfirmed(W("today we talk about hash"), confirmed, 1).map((w) => w.text), ["about", "hash"]);
-  // 對不上：退回用時間（lastEnd 之後的詞）
   const words = W("x y z w");
   assert.deepEqual(dropConfirmed(words, confirmed, words[2].start + 0.1).map((w) => w.text), ["z", "w"]);
   assert.equal(dropConfirmed(words, [], 0), words);

@@ -1,4 +1,3 @@
-// 從假的 Chrome 設定資料夾讀取 FastTranslate 擴充套件的 key（不碰真實 Chrome）
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

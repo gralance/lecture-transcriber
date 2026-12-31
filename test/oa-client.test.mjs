@@ -1,4 +1,3 @@
-// OpenAI 相容客戶端（自訂服務 provider "custom"）—— 全部 mock，不連網、不用真 key
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

@@ -1,7 +1,3 @@
-// 介面語言（i18n）：繁體中文（台灣，預設）與 English。只翻介面文字，逐字稿、譯文、匯出內容一律不翻。
-// public/i18n.js 與 web/js/i18n.js 內容必須完全相同（test/shared-copies.test.mjs 會檢查）。
-// HTML：data-i18n（textContent）、data-i18n-html（innerHTML，只用於本檔內建的字串）、
-//       data-i18n-title、data-i18n-placeholder、data-i18n-aria（aria-label）。JS：t(key, { 參數 })。
 export const LANGS = ["zh-Hant", "en"];
 const LOCALE = { "zh-Hant": "zh-Hant-TW", en: "en-US" };
 
@@ -223,21 +219,18 @@ let lang = LANGS.includes(store?.uiLang) ? store.uiLang : "zh-Hant";
 
 export const getLang = () => lang;
 export const locale = () => LOCALE[lang];
-/** 換語言並記在 localStorage（個人版另外存到設定檔 uiLang） */
 export function setLang(l) {
   lang = LANGS.includes(l) ? l : "zh-Hant";
   if (store) store.uiLang = lang;
   if (typeof document !== "undefined") document.documentElement.lang = lang;
 }
 
-/** t("key", { n: 3 }) → 目前語言的字串，{n} 換成參數；找不到時退回繁中，再退回 key 本身 */
 export function t(key, params) {
   let s = STRINGS[lang][key] ?? STRINGS["zh-Hant"][key] ?? key;
   if (params) s = s.replace(/\{(\w+)\}/g, (m, k) => (k in params ? String(params[k]) : m));
   return s;
 }
 
-/** 套用 HTML 裡的 data-i18n* 屬性，並設定 <html lang> */
 export function applyI18n(root = document) {
   document.documentElement.lang = lang;
   for (const el of root.querySelectorAll("[data-i18n]")) el.textContent = t(el.dataset.i18n);
@@ -247,15 +240,13 @@ export function applyI18n(root = document) {
   for (const el of root.querySelectorAll("[data-i18n-aria]")) el.setAttribute("aria-label", t(el.dataset.i18nAria));
 }
 
-// 日期與數字依介面語言格式化（中文：2026/12/29 14:05）
 const dateFmt = {};
 export function fmtDate(iso) {
   const f = (dateFmt[lang] ||= new Intl.DateTimeFormat(locale(), { year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }));
-  return f.format(new Date(iso)).replace(/\s/g, " "); // 細空白、不換行空白 → 一般空白（與舊格式一致）
+  return f.format(new Date(iso)).replace(/\s/g, " ");
 }
 export const fmtNum = (n) => new Intl.NumberFormat(locale()).format(n);
 
-// 伺服器回傳的錯誤訊息（繁中）→ 目前介面語言；不認得的原樣顯示
 const SERVER = [
   [/^精修中，請稍後$/, "srv.refineBusy"], [/^錄音或精修中，請稍後再變更課程$/, "srv.retagBusy"], [/^錄音中，無法精修$/, "srv.recordingNoRefine"],
   [/^沒有音檔$/, "srv.noAudio"], [/^這堂課已經結束$/, "srv.sessionEnded"], [/^結束時發生錯誤：(?<msg>.*)$/s, "srv.stopError"],

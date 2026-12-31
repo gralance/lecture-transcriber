@@ -1,4 +1,3 @@
-// node --test test/  — 翻譯模組單元測試（全部 mock，不會呼叫真實 API）
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createTranslator, userPrompt } from "../lib/translate.js";
@@ -66,13 +65,13 @@ test("佇列：失敗退避重試，不丟句子；並行；去重", async () =>
     fetchImpl: async (u, o) => {
       inflight++; maxIn = Math.max(maxIn, inflight); await wait(10); inflight--;
       const en = JSON.parse(o.body).messages[1].content.split("\n").at(-1);
-      if (en === "L1" && n++ < 2) throw new Error("offline");   // 前兩次網路失敗
+      if (en === "L1" && n++ < 2) throw new Error("offline");
       return ok("譯" + en);
     },
   });
   const got = {};
   for (const en of ["L0", "L1", "L2", "L3"]) t.enqueue({ key: "s#" + en, en, onDone: (zh) => (got[en] = zh) });
-  assert.equal(t.enqueue({ key: "s#L0", en: "L0", onDone() {} }), false); // 重複不排
+  assert.equal(t.enqueue({ key: "s#L0", en: "L0", onDone() {} }), false);
   assert.equal(t.pending("s#"), 4);
   for (let k = 0; k < 100 && Object.keys(got).length < 4; k++) await wait(10);
   assert.deepEqual(got, { L0: "譯L0", L1: "譯L1", L2: "譯L2", L3: "譯L3" });

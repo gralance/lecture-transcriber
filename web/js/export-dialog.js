@@ -1,4 +1,3 @@
-// 匯出對話框：第一次預設「只有英文」，之後記住上次選擇
 import { t } from './i18n.js';
 import { exportSession } from './export.js';
 import { download } from './common.js';
@@ -36,10 +35,8 @@ function build() {
     localStorage[KEY] = JSON.stringify(p);
     const r = exportSession(cur, p.format, { lang: p.lang, timestamps: p.ts, starredOnly: p.starred });
     if (p.format === 'pdf') {
-      // 在使用者點擊當下開新視窗（避免 iOS 擋彈出視窗）
       const w = window.open('', '_blank');
       if (w) {
-        // 新視窗繼承本頁 CSP（禁止 inline script）：拿掉列印頁自帶的 <script>，改由這裡呼叫 print()
         w.document.open(); w.document.write(r.data.replace(/<script>[\s\S]*?<\/script>/g, '')); w.document.close();
         setTimeout(() => { try { w.focus(); w.print(); } catch {} }, 400);
       }

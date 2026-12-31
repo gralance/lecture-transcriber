@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createLiveZh } from "../lib/live-zh.js";
 
-// 假時鐘＋手動計時器
 function rig(opts = {}) {
   let t = 0; const timers = []; const calls = []; const shown = [];
   const lz = createLiveZh({

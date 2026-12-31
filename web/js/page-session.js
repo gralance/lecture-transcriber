@@ -1,4 +1,3 @@
-// session.html 的頁面程式（從 HTML 移出，讓 CSP 可以禁止 inline script）
 import { $, esc, hms, dateStr } from './common.js';
 import { t, applyI18n } from './i18n.js';
 applyI18n();
@@ -33,7 +32,6 @@ $('#title').onclick = async () => {
   S.title = name.trim(); await putSession(S); $('#title').textContent = S.title; document.title = S.title + ' · ' + t('app.name');
 };
 
-// ---------- 播放（錄音可能分成多段 part：暫停後繼續會產生新的一段） ----------
 let partIdx = -1, urls = [];
 const parts = () => S.audioParts || [];
 const partAt = (t) => { let k = 0; parts().forEach((p, j) => { if (p.offset <= t + 0.01) k = j; }); return k; };
@@ -76,7 +74,6 @@ document.addEventListener('keydown', (e) => {
   if (e.code === 'Space') { e.preventDefault(); audio.paused ? audio.play() : audio.pause(); }
 });
 
-// ---------- 補翻譯 ----------
 const missing = () => S.lines.filter((l) => l.en && !l.zh);
 function fillBtn() { const n = missing().length; $('#bFill').hidden = !n; $('#bFill').textContent = t('web.fillN', { n }); }
 $('#bFill').onclick = async () => {
@@ -95,7 +92,6 @@ $('#bFill').onclick = async () => {
   S = await getSession(id);
   if (!S) { $('#list').innerHTML = `<div class="empty">${t('session.notFound')}</div>`; $('#player').hidden = true; return; }
   if (S.status === 'recording') {
-    // 錄音頁被關掉：標為已中斷，內容照樣可看
     S.status = 'interrupted'; await putSession(S);
   }
   document.title = S.title + ' · ' + t('app.name');
@@ -104,7 +100,6 @@ $('#bFill').onclick = async () => {
   render();
   if (!parts().length) $('#player').innerHTML = `<span class="hint">${t('web.noAudio')}</span>`;
   else await loadPart(0);
-  // 從搜尋結果進來：跳到該句並高亮
   if (qs.has('i') || qs.has('t')) {
     const t = +qs.get('t') || 0;
     const l = S.lines.find((x) => x.i === +qs.get('i')) || S.lines.reduce((a, x) => (x.start <= t + 0.05 ? x : a), S.lines[0]);

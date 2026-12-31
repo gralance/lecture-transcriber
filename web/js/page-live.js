@@ -1,4 +1,3 @@
-// live.html 的頁面程式（從 HTML 移出，讓 CSP 可以禁止 inline script）
 import { $, esc, hms, isIOS, getKey } from './common.js';
 import { getSession, putSession, putChunk } from './db.js';
 import { Transcriber } from './realtime.js';
@@ -9,7 +8,6 @@ import { translate } from './openai.js';
 import { isMostlyChinese, joinWords } from './lang.js';
 import { t, applyI18n } from './i18n.js';
 applyI18n();
-// 臺灣繁體轉換（只在自動多語言模式、第一次遇到中文時才從 CDN 載入；失敗就保留原文）
 let toTW = null;
 const loadTW = () => (toTW ||= import('./vendor/opencc-cn2t.js').then((m) => m.Converter({ from: 'cn', to: 'twp' })).catch(() => (s) => s));
 
@@ -22,7 +20,6 @@ const ios = isIOS();
 let stTimer;
 const status = (t, warn) => { $('#status').textContent = t || ''; $('#status').classList.toggle('warn', !!warn); };
 
-// ---------- 畫面 ----------
 function lineEl(l) {
   const d = document.createElement('div');
   d.className = 'ln' + (l.star ? ' star' : ''); d.dataset.i = l.i;
@@ -31,11 +28,10 @@ function lineEl(l) {
 }
 function addLine(l) { $('#list').insertBefore(lineEl(l), $('#partial')); scroll(); }
 function setZh(l) { const el = document.querySelector(`.ln[data-i="${l.i}"] .zh`); if (el) { el.textContent = l.zh; el.classList.remove('wait'); } scroll(); }
-/** 顯示還沒成句的英文（灰字），並送去做暫定中文 */
 function showPartial() {
   const text = [asm.pending, partial].filter(Boolean).join(' ');
   $('#pen').textContent = text;
-  if (isMostlyChinese(text)) { liveZh.reset(); $('#pzh').textContent = ''; } // 講中文時不需要暫定譯文
+  if (isMostlyChinese(text)) { liveZh.reset(); $('#pzh').textContent = ''; }
   else liveZh.update(text);
   if (!text) $('#pzh').textContent = '';
   $('#partial .t').textContent = text ? hms(curSec()) : '';
@@ -53,17 +49,14 @@ $('#bStar').onclick = () => { const l = S.lines.at(-1); if (l) star(l.i); };
 $('#list').addEventListener('click', (e) => { const b = e.target.closest('.sbtn'); if (b) star(+b.closest('.ln').dataset.i); });
 document.addEventListener('keydown', (e) => { if (e.key === 's' && !e.metaKey && !e.ctrlKey) $('#bStar').click(); });
 
-// ---------- 儲存（IndexedDB） ----------
 let saveT;
 function save(now) { clearTimeout(saveT); const go = () => { S.duration = Math.max(S.duration || 0, curSec()); putSession(S); }; now ? go() : (saveT = setTimeout(go, 800)); }
 const curSec = () => (tr ? tr.sec : S?.duration || 0);
 
-// ---------- 翻譯 ----------
 const tq = new TranslateQueue({
   onDone: (l, zh) => { l.zh = zh; setZh(l); save(); },
   onError: (e, fatal) => status('⚠ ' + (fatal ? t('web.translateStopped') : t('web.oneFailed', { msg: e.message })), true),
 });
-// 講話時即時中文（暫定譯文，不存檔）：每 ≥1 秒且多 ≥3 個詞才翻一次目前未完成的句子，同時最多一個請求
 const liveZh = createLiveZh({
   minWords: 3, minGapMs: 1000, maxWaitMs: Infinity,
   canRun: () => tq.busy === 0,
@@ -76,7 +69,7 @@ function emit(sentences) {
   for (const s of sentences) {
     const prev = S.lines.at(-1);
     const l = { i: S.lines.length, en: s.en, zh: '', start: s.start, end: s.end, star: false };
-    if (isMostlyChinese(l.en)) { // 自動多語言：講中文的句子直接顯示，不用翻譯
+    if (isMostlyChinese(l.en)) {
       l.en = l.zh = joinWords(l.en.split(' ')); l.lang = 'zh';
       S.lines.push(l); addLine(l);
       loadTW().then((tw) => { l.en = l.zh = tw(l.en); const el = document.querySelector(`.ln[data-i="${l.i}"] .en`); if (el) el.textContent = l.en; save(); });
@@ -87,7 +80,6 @@ function emit(sentences) {
   if (sentences.length) save();
 }
 
-// ---------- 錄音 ----------
 const MIC_ERR = {
   NotAllowedError: t(ios ? 'mic.deniedIOS' : 'mic.deniedW'),
   NotFoundError: t('mic.notFound'), OverconstrainedError: t('mic.selectedNotFound'),
@@ -103,11 +95,9 @@ async function start() {
   if (!navigator.mediaDevices?.getUserMedia) return ovMsg('⚠ ' + t('mic.unsupported'));
   $('#ovGo').disabled = true; ovMsg(t('mic.opening'));
   try {
-    // 在點擊當下建立 / resume AudioContext（iOS 要求使用者手勢）
     ctx = new AudioContext();
     const resumed = ctx.resume();
     const micId = !ios && localStorage.micId;
-    // 瀏覽器降噪預設關閉（OpenAI 端已有 far_field 降噪）；設定裡可開
     const audio = { echoCancellation: false, noiseSuppression: localStorage.noiseSuppression === '1', autoGainControl: true, channelCount: 1, ...(micId ? { deviceId: { exact: micId } } : {}) };
     stream = await navigator.mediaDevices.getUserMedia({ audio });
     await resumed;
@@ -115,10 +105,8 @@ async function start() {
     node = new AudioWorkletNode(ctx, 'capture');
     const src = ctx.createMediaStreamSource(stream);
     src.connect(node);
-    // 不輸出到喇叭，但要接到 destination 才會持續處理（用靜音的 gain）
     const mute = ctx.createGain(); mute.gain.value = 0; node.connect(mute).connect(ctx.destination);
 
-    // 即時轉寫
     const base = S.duration || 0;
     tr = new Transcriber({
       onPartial: (t) => { partial = t; showPartial(); },
@@ -131,7 +119,6 @@ async function start() {
     node.port.onmessage = (e) => { if (recording) tr.audio(e.data.pcm, e.data.rms); };
     await tr.connect();
 
-    // 錄音檔（每次開始 / 繼續都是一段 part，播放時依時間軸接起來）
     const mime = pickMime();
     rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
     S.audioParts ||= [];
@@ -155,7 +142,6 @@ async function start() {
   }
 }
 async function keepAwake() { try { if ('wakeLock' in navigator && document.visibilityState === 'visible') wakeLock = await navigator.wakeLock.request('screen'); } catch {} }
-/** 停掉麥克風、錄音檔、轉寫連線（不結束這堂課） */
 async function teardown() {
   recording = false;
   if (tr) { await tr.stop().catch(() => {}); }
@@ -170,7 +156,6 @@ async function teardown() {
   await Promise.allSettled(chunkSaves); chunkSaves = [];
   $('#timer').hidden = true;
 }
-/** iOS 鎖螢幕 / 切 App / 來電：系統會停掉麥克風。保留已轉寫內容，回來後點一下繼續 */
 async function interrupted(why) {
   if (!recording || stopping) return;
   await teardown(); save(true);
@@ -183,7 +168,6 @@ document.addEventListener('visibilitychange', () => {
   if (!recording) return;
   if (document.visibilityState === 'visible') {
     keepAwake();
-    // iOS 回到前景時麥克風或 AudioContext 可能已被停掉
     const trk = stream?.getAudioTracks()[0];
     if (!trk || trk.readyState === 'ended' || trk.muted || ctx?.state !== 'running') ctx?.resume().catch(() => {}).finally(() => {
       if (stream?.getAudioTracks()[0]?.readyState === 'ended' || ctx?.state !== 'running') interrupted(t('web.leftPage'));
@@ -210,7 +194,6 @@ $('#ovFinish').onclick = finish;
 window.addEventListener('beforeunload', (e) => { if (recording) { save(true); e.preventDefault(); e.returnValue = ''; } });
 window.addEventListener('pagehide', () => { if (recording) save(true); });
 
-// ---------- 啟動 ----------
 (async () => {
   applyView();
   S = await getSession(id);

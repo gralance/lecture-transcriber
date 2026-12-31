@@ -1,4 +1,3 @@
-// OpenAI 相容 API（/v1）與舊介面 /api/ext/translate 的等價性 —— 全部 mock，不載入模型、不連網
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
@@ -9,7 +8,6 @@ const EXT = "chrome-extension://" + "a".repeat(32);
 const M = "HY-MT1.5-1.8B-Q8_0.gguf";
 const quiet = () => {};
 
-/** 假的 llama-server：記錄收到的本文；reply(body) 決定回應 */
 function fakeUpstream(reply = (b) => ({ content: "译文：" + b.messages[0].content.split("\n\n")[1] })) {
   const calls = [];
   const fetchImpl = async (url, init) => {
@@ -23,7 +21,6 @@ function fakeUpstream(reply = (b) => ({ content: "译文：" + b.messages[0].con
 }
 const fakeLlama = (opts = {}) => () => ({ ensure: opts.ensure || (async () => "http://llama"), stop() {} });
 
-/** 同一個引擎掛上兩個介面 */
 async function withApp({ fetchImpl, ensure, available = [M, "Hunyuan-MT-7B.Q4_K_M.gguf"], timeoutMs } = {}, fn) {
   const engine = createExtEngine({ port: 1, modelPath: (f) => f, createLlamaImpl: fakeLlama({ ensure }), fetchImpl, mock: false, timeoutMs });
   const legacy = createLegacyExtRoute({ engine, log: quiet });
@@ -37,7 +34,6 @@ const post = (url, body, headers = {}) => fetch(url, { method: "POST", headers: 
 const legacyCall = (base, b) => post(base + "/api/ext/translate", b);
 const v1Call = (base, b, h) => post(base + "/v1/chat/completions", b, h);
 
-// ---------- 純函式 ----------
 test("lastUserMessage：取最後一則 user，忽略 system/assistant；支援 content 陣列", () => {
   assert.equal(lastUserMessage([{ role: "system", content: "S" }, { role: "user", content: "A" }, { role: "assistant", content: "x" }, { role: "user", content: "B" }]), "B");
   assert.equal(lastUserMessage([{ role: "user", content: [{ type: "text", text: "a" }, { type: "image_url" }, { type: "text", text: "b" }] }]), "a\nb");
@@ -60,7 +56,6 @@ test("completionBody：沒有 usage 就不帶", () => {
   assert.equal("usage" in b, false);
 });
 
-// ---------- /v1 形狀與安全 ----------
 test("GET /v1/models：OpenAI list 形狀，只列可用模型", async () => {
   await withApp({ available: [M] }, async (base) => {
     const r = await fetch(base + "/v1/models", { headers: { authorization: "Bearer dummy" } });
@@ -144,7 +139,6 @@ test("stream:true：SSE chat.completion.chunk 逐句、依序、以 [DONE] 結�
   });
 });
 
-// ---------- 等價性：兩個介面送給 llama-server 的請求與回傳的譯文完全一樣 ----------
 const EQUIV_INPUTS = [
   { name: "英文段落（按句切）", text: "Hash tables are fast. They use buckets, e.g. arrays." },
   { name: "日文 + source_lang", text: "吾輩は猫である。名前はまだ無い。", lang: "ja" },
@@ -160,7 +154,7 @@ for (const inp of EQUIV_INPUTS) {
       const legacyBodies = up.calls.splice(0).map((c) => c.body);
       const b = await (await v1Call(base, { model: M, source_lang: inp.lang, temperature: inp.temperature, messages: [{ role: "user", content: inp.text }] })).json();
       const v1Bodies = up.calls.splice(0).map((c) => c.body);
-      const byPrompt = (x, y) => (x.messages[0].content < y.messages[0].content ? -1 : 1); // 並行送出，順序不固定
+      const byPrompt = (x, y) => (x.messages[0].content < y.messages[0].content ? -1 : 1);
       assert.deepEqual(v1Bodies.sort(byPrompt), legacyBodies.sort(byPrompt));
       assert.ok(legacyBodies.length >= 1);
       if (inp.temperature === 0) assert.equal(legacyBodies[0].temperature, 0);

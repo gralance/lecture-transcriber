@@ -33,7 +33,7 @@ test("多句段落：按句並行翻譯、依序接起來", async () => {
   const fetchImpl = async (_url, init) => {
     const content = JSON.parse(init.body).messages[0].content;
     const zh = content.endsWith("B.") ? "乙。" : "甲。";
-    await new Promise((r) => setTimeout(r, zh === "甲。" ? 30 : 0)); // 第一句較慢：仍要排在前面
+    await new Promise((r) => setTimeout(r, zh === "甲。" ? 30 : 0));
     return new Response(JSON.stringify({ choices: [{ message: { content: zh } }] }));
   };
   const ext = createExtTranslate({ port: 1, modelPath: (f) => f, createLlamaImpl: fakeLlama, fetchImpl, log: () => {} });
